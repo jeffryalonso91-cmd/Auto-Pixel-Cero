@@ -357,7 +357,82 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = storeConfig.storeName || "Pixel Cero";
+    const brand = storeConfig.storeName || 'Pixel Cero';
+    const origin =
+      typeof window !== 'undefined' && window.location.hostname.includes('pixelcerocr.com')
+        ? 'https://pixelcerocr.com'
+        : typeof window !== 'undefined'
+          ? window.location.origin
+          : 'https://pixelcerocr.com';
+
+    const seoByRoute: Record<
+      Route,
+      { title: string; description: string; path: string; robots: string }
+    > = {
+      home: {
+        title: `${brand} Costa Rica | Venta de iPhones Seminuevos y Apple`,
+        description: `Compra iPhones seminuevos en Costa Rica con garantía, entrega inmediata, sistema de apartados y pedidos especiales Apple desde USA en ${brand}.`,
+        path: '/',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      },
+      'pedido-especial': {
+        title: `Pedidos Especiales e Importación Apple desde USA | ${brand}`,
+        description: `Importamos cualquier iPhone, MacBook, iPad o producto Apple desde USA a Costa Rica con garantía certificada y saldo contra entrega en ${brand}.`,
+        path: '/pedido-especial',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      },
+      'terminos-apartado': {
+        title: `Sistema de Apartados de iPhones | ${brand} Costa Rica`,
+        description: `Apartá tu iPhone disponible para entrega inmediata en Costa Rica con un 25% de adelanto y hasta 45 días naturales de plazo en ${brand}.`,
+        path: '/terminos-apartado',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      },
+      'terminos-importacion': {
+        title: `Términos de Importación a Pedido Especial | ${brand} Costa Rica`,
+        description: `Conocé las condiciones, plazos de entrega y garantía certificada para importar equipos Apple desde Estados Unidos con ${brand}.`,
+        path: '/terminos-importacion',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      },
+      admin: {
+        title: `Administración | ${brand}`,
+        description: `Panel de administración de inventario y configuración de ${brand}.`,
+        path: '/',
+        robots: 'noindex, nofollow',
+      },
+    };
+
+    const meta = seoByRoute[currentRoute] || seoByRoute.home;
+    const canonicalUrl = `${origin}${meta.path}`;
+
+    document.title = meta.title;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+
+    upsertMeta('name', 'description', meta.description);
+    upsertMeta('name', 'robots', meta.robots);
+    upsertMeta('property', 'og:title', meta.title);
+    upsertMeta('property', 'og:description', meta.description);
+    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('property', 'og:site_name', brand);
+    upsertMeta('name', 'twitter:title', meta.title);
+    upsertMeta('name', 'twitter:description', meta.description);
+
+    let canonicalLink = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+
     // Google Search no indexa favicons con URLs "data:image/...".
     // Solo actualizamos el href dinámicamente si es una URL pública http(s) o ruta estática,
     // manteniendo /favicon.png como icono rastreable por Googlebot.
@@ -386,7 +461,56 @@ export default function App() {
       }
       shortcutLink.href = storeConfig.logoUrl;
     }
-  }, [storeConfig.logoUrl, storeConfig.storeName]);
+  }, [storeConfig.logoUrl, storeConfig.storeName, currentRoute]);
+
+  useEffect(() => {
+    const scriptId = 'pixelcero-catalog-jsonld';
+    const availableProducts = products.filter(p => p.status !== 'Vendido' && p.price > 0).slice(0, 20);
+    if (availableProducts.length === 0) return;
+
+    const itemListSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: `Catálogo disponible en ${storeConfig.storeName || 'Pixel Cero'}`,
+      numberOfItems: availableProducts.length,
+      itemListElement: availableProducts.map((p, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        item: {
+          '@type': 'Product',
+          name: `${p.model}${p.storage ? ` ${p.storage}` : ''}`,
+          description:
+            p.comments && p.comments.trim()
+              ? p.comments.trim()
+              : `${p.model} ${p.storage || ''} en condición ${p.condition || 'Excelente'}, batería ${p.battery || '100%'}, con garantía en Costa Rica.`,
+          brand: {
+            '@type': 'Brand',
+            name: 'Apple',
+          },
+          offers: {
+            '@type': 'Offer',
+            priceCurrency: 'CRC',
+            price: normalizePrice(p.price),
+            availability: 'https://schema.org/InStock',
+            itemCondition:
+              (p.condition || '').toLowerCase().includes('nuevo')
+                ? 'https://schema.org/NewCondition'
+                : 'https://schema.org/UsedCondition',
+            url: 'https://pixelcerocr.com/#catalog',
+          },
+        },
+      })),
+    };
+
+    let scriptEl = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (!scriptEl) {
+      scriptEl = document.createElement('script');
+      scriptEl.id = scriptId;
+      scriptEl.type = 'application/ld+json';
+      document.head.appendChild(scriptEl);
+    }
+    scriptEl.textContent = JSON.stringify(itemListSchema);
+  }, [products, storeConfig.storeName]);
 
   if (currentRoute === 'admin') {
     return (
