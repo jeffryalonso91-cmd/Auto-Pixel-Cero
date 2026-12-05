@@ -2,6 +2,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import React, { useState, useEffect, useContext } from 'react';
 import { ConfigContext } from '../App';
 import SocialLinks from './SocialIcons';
+import { CostaRicaFlag, CostaRicaStripe } from './CostaRicaAccent';
 import { Menu, X } from 'lucide-react';
 
 interface HeaderProps {
@@ -50,12 +51,18 @@ export default function Header({ onNavigate }: HeaderProps) {
       animate={{ y: 0 }}
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
     >
+      <CostaRicaStripe className="w-full h-[3px]" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <a href="/" onClick={handleHomeClick} className="flex items-center gap-2 sm:gap-3 font-semibold text-base sm:text-lg tracking-tight text-apple-text shrink min-w-0">
           {config.logoUrl && (
             <img src={config.logoUrl} alt={`${config.storeName} Logo`} className="h-7 sm:h-8 w-auto object-contain shrink-0" />
           )}
           <span className="truncate">{config.storeName}</span>
+          <span className="h-3.5 w-px bg-black/15 shrink-0" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-apple-gray tracking-normal whitespace-nowrap shrink-0">
+            <CostaRicaFlag className="w-[17px] h-[11px]" />
+            <span>CR</span>
+          </span>
         </a>
 
         <div className="flex items-center gap-1.5 sm:gap-6 shrink-0">
@@ -147,9 +154,10 @@ export default function Header({ onNavigate }: HeaderProps) {
               </a>
             </nav>
 
-            <div className="mt-4 pt-3.5 border-t border-gray-100 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-apple-gray">
-                Nuestras redes
+            <div className="mt-4 pt-3.5 border-t border-gray-100 flex items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-apple-gray">
+                <CostaRicaFlag className="w-[16px] h-[11px]" />
+                <span>Tienda 100% costarricense</span>
               </span>
               <SocialLinks config={config} variant="header" size={19} />
             </div>
