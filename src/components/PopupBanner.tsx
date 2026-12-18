@@ -13,7 +13,7 @@ export default function PopupBanner() {
       if (!hasSeenPopup) {
         const timer = setTimeout(() => {
           setIsOpen(true);
-        }, 1000);
+        }, 12000);
         return () => clearTimeout(timer);
       }
     }

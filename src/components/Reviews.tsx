@@ -138,18 +138,34 @@ export default function Reviews() {
   };
 
   const visibleReviews = reviews.filter(r => r.status !== 'hidden');
+  const averageRating =
+    visibleReviews.length > 0
+      ? (visibleReviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0) / visibleReviews.length).toFixed(1)
+      : null;
 
   return (
-    <section className="py-24 bg-white" id="reviews">
+    <section className="py-20 sm:py-24 bg-white" id="reviews">
       <div className="max-w-7xl mx-auto px-6">
-        <div className="flex flex-col md:flex-row justify-between items-center mb-12">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-4">
           <div>
-            <h2 className="text-3xl font-semibold text-apple-text tracking-tight mb-4">Lo que dicen nuestros clientes</h2>
-            <p className="text-apple-gray text-lg max-w-2xl">Personas reales, experiencias reales con nuestros equipos.</p>
+            {averageRating && (
+              <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-apple-gray mb-3">
+                <span className="inline-flex items-center gap-1 text-apple-text font-semibold tabular-nums">
+                  <Star size={15} className="fill-yellow-400 text-yellow-400" />
+                  <span>{averageRating} / 5</span>
+                </span>
+                <span aria-hidden="true">&middot;</span>
+                <span className="tabular-nums">
+                  {visibleReviews.length} {visibleReviews.length === 1 ? 'reseña real' : 'reseñas reales'}
+                </span>
+              </div>
+            )}
+            <h2 className="text-3xl sm:text-4xl font-semibold text-apple-text tracking-tight mb-3">Lo que dicen nuestros clientes</h2>
+            <p className="text-apple-gray text-base sm:text-lg max-w-2xl">Personas reales en Costa Rica, experiencias reales con nuestros equipos.</p>
           </div>
           <button 
             onClick={() => setShowForm(!showForm)}
-            className="mt-6 md:mt-0 px-6 py-3 bg-apple-blue text-white rounded-full font-medium hover:bg-apple-blue-hover transition-colors shadow-sm"
+            className="px-6 py-3 bg-apple-blue text-white rounded-full font-medium hover:bg-apple-blue-hover transition-colors shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
           >
             {showForm ? 'Cancelar' : 'Dejar una reseña'}
           </button>

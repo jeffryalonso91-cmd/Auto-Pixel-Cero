@@ -1,14 +1,16 @@
 import { motion } from 'motion/react';
 import React, { useContext } from 'react';
 import { ConfigContext } from '../App';
-import { ShieldCheck, Truck, Unlock, ArrowRight, BookmarkCheck } from 'lucide-react';
+import { ShieldCheck, Truck, CreditCard, ArrowRight, BookmarkCheck, Plane } from 'lucide-react';
+import { CostaRicaFlag } from './CostaRicaAccent';
 import SocialLinks from './SocialIcons';
 
 interface HeroProps {
   onNavigate?: (route: string) => void;
+  availableCount?: number;
 }
 
-export default function Hero({ onNavigate }: HeroProps) {
+export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
   const config = useContext(ConfigContext);
 
   const handleServiceScroll = (e: React.MouseEvent) => {
@@ -33,142 +35,147 @@ export default function Hero({ onNavigate }: HeroProps) {
   };
 
   return (
-    <section className="pt-28 md:pt-32 pb-16 md:pb-24 px-4 sm:px-6 max-w-7xl mx-auto flex flex-col items-center">
-      {/* Interactive Top Spotlight Banner for Import & Apartados */}
-      <motion.div
-        className="w-full mb-8 sm:mb-12"
-        initial={{ opacity: 0, y: -14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      >
-        <a
-          href="/pedido-especial"
-          onClick={handleNavigateSpecialOrder}
-          className="group block relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white text-apple-text p-4 sm:p-6 shadow-sm border border-black/5 hover:border-black/15 hover:shadow-md transition-all duration-300 active:scale-[0.99]"
-        >
-          {/* Subtle warm/cool background tint accents */}
-          <div className="absolute top-0 right-0 w-64 h-64 bg-slate-100/70 rounded-full blur-3xl pointer-events-none group-hover:bg-slate-200/50 transition-all" />
-
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 sm:gap-4.5 min-w-0">
-              {/* Store Icon / Logo from config */}
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-apple-bg border border-black/5 p-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
-                {config.logoUrl ? (
-                  <img
-                    src={config.logoUrl}
-                    alt={config.storeName || 'Logo'}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <svg 
-                    viewBox="0 0 24 24" 
-                    fill="currentColor" 
-                    className="w-7 h-7 text-apple-text"
-                  >
-                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-2 .6-2.63 1.34-.56.64-1.04 1.71-.91 2.74 1.01.08 2.01-.52 2.62-1.21Z"/>
-                  </svg>
-                )}
-              </div>
-              
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-lg md:text-xl font-bold tracking-tight text-apple-text">
-                  ¿Buscás importar un producto a pedido especial?
-                </h2>
-                <p className="text-xs sm:text-sm text-apple-gray mt-0.5 sm:mt-1 leading-relaxed">
-                  Importamos cualquier producto Apple directamente de USA con garantía certificada y saldo contra entrega.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-start md:self-center shrink-0">
-              <span className="inline-flex items-center gap-2 bg-apple-text text-white group-hover:bg-black/85 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-all shadow-xs">
-                <span>Pedido especial</span>
-                <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
-              </span>
-            </div>
-          </div>
-        </a>
-      </motion.div>
-
-      {/* Main Hero Body */}
-      <div className="w-full flex flex-col md:flex-row items-center gap-10 md:gap-12">
-        {/* Left side: Image */}
-        <motion.div 
+    <section className="pt-24 sm:pt-28 md:pt-32 pb-14 md:pb-20 px-4 sm:px-6 max-w-7xl mx-auto">
+      {/* Main Hero Body: Immediate Above-the-Fold Focal Anchor */}
+      <div className="w-full flex flex-col-reverse md:flex-row items-center gap-8 md:gap-12">
+        {/* Image Column */}
+        <motion.div
           className="w-full md:w-1/2 flex justify-center md:justify-start"
-          initial={{ opacity: 0, x: -30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
         >
-          <div className="relative w-full max-w-md md:max-w-none aspect-[4/5] md:aspect-square rounded-3xl overflow-hidden bg-transparent">
-            <img 
-              src={(config as any).heroImageUrl || "https://images.unsplash.com/photo-1603898037225-83606be13426?auto=format&fit=crop&q=80&w=1200"} 
-              alt="iPhones" 
+          <div className="relative w-full max-w-sm sm:max-w-md md:max-w-none aspect-[4/4] md:aspect-square rounded-3xl overflow-hidden bg-transparent">
+            <img
+              src={(config as any).heroImageUrl || 'https://images.unsplash.com/photo-1603898037225-83606be13426?auto=format&fit=crop&q=80&w=1200'}
+              alt="iPhones seminuevos certificados en Pixel Cero Costa Rica"
               loading="eager"
               decoding="async"
+              referrerPolicy="no-referrer"
               onError={(e) => {
-                e.currentTarget.src = "https://images.unsplash.com/photo-1603898037225-83606be13426?auto=format&fit=crop&q=80&w=1200";
+                e.currentTarget.src = 'https://images.unsplash.com/photo-1603898037225-83606be13426?auto=format&fit=crop&q=80&w=1200';
               }}
               className="w-full h-full object-contain"
             />
           </div>
         </motion.div>
 
-        {/* Right side: Text and CTA */}
-        <motion.div 
+        {/* Copy & Primary Action Column */}
+        <motion.div
           className="w-full md:w-1/2 flex flex-col items-start text-left"
-          initial={{ opacity: 0, x: 30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1], delay: 0.05 }}
         >
-          <h1 className="text-5xl md:text-7xl font-bold tracking-tighter text-apple-text mb-6 leading-[1.1]">
-            Confianza y pasión<br />por Apple
-          </h1>
-          
-          <p className="text-lg md:text-xl text-apple-text/80 max-w-xl font-medium tracking-tight mb-8 leading-relaxed">
-            iPhones seminuevos premium en perfectas condiciones. Rigurosamente probados, totalmente desbloqueados y listos para ti.
-          </p>
-          
-          <div className="flex flex-wrap items-center gap-6 mb-8 text-apple-text/90 font-medium">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="text-apple-blue" size={24} />
-              <span>Garantía</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Truck className="text-apple-blue" size={24} />
-              <span>Envío rápido</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Unlock className="text-apple-blue" size={24} />
-              <span>100% desbloqueado</span>
-            </div>
+          <div className="inline-flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-apple-gray mb-4">
+            <CostaRicaFlag className="w-[17px] h-[11px]" />
+            <span>Tienda 100% costarricense</span>
+            <span aria-hidden="true">&middot;</span>
+            <span>Envíos a todo el país</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-8">
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tighter text-apple-text mb-5 leading-[1.08] [text-wrap:balance]">
+            iPhones seminuevos con respaldo real
+          </h1>
+
+          <p className="text-base sm:text-lg md:text-xl text-apple-text/80 max-w-xl font-normal tracking-tight mb-7 leading-relaxed">
+            Equipos originales, probados a fondo y 100% desbloqueados. Llévalo hoy con entrega inmediata o apártalo con un <strong className="font-semibold text-apple-text">25% de adelanto</strong>.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-7 w-full sm:w-auto">
             <motion.a
               href="#catalog"
-              className="bg-black text-white px-8 sm:px-10 py-3.5 sm:py-4 rounded-full font-medium tracking-wide hover:bg-gray-900 transition-all text-base sm:text-lg shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:shadow-[0_15px_50px_-10px_rgba(0,0,0,0.6)] hover:-translate-y-0.5 inline-block"
-              whileTap={{ scale: 0.95 }}
+              className="bg-black text-white px-7 sm:px-9 py-3.5 sm:py-4 rounded-full font-medium tracking-wide hover:bg-gray-900 transition-all text-sm sm:text-base shadow-[0_10px_30px_-10px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 inline-flex items-center justify-center gap-2 whitespace-nowrap flex-1 sm:flex-initial"
+              whileTap={{ scale: 0.97 }}
             >
-              Ver Disponibles
+              <span>Ver disponibles</span>
+              {availableCount > 0 && (
+                <span className="text-white/75 text-xs sm:text-sm tabular-nums">({availableCount})</span>
+              )}
             </motion.a>
 
             <motion.a
               href="#servicios"
               onClick={handleServiceScroll}
-              className="bg-white text-apple-text hover:bg-gray-100 border border-black/10 px-6 sm:px-7 py-3.5 sm:py-4 rounded-full font-medium text-base sm:text-lg transition-all inline-flex items-center gap-2 shadow-xs hover:border-black/20"
-              whileTap={{ scale: 0.95 }}
+              className="bg-white text-apple-text hover:bg-gray-100 border border-black/10 px-6 py-3.5 sm:py-4 rounded-full font-medium text-sm sm:text-base transition-all inline-flex items-center justify-center gap-2 shadow-xs hover:border-black/20 whitespace-nowrap flex-1 sm:flex-initial"
+              whileTap={{ scale: 0.97 }}
             >
-              <BookmarkCheck size={18} className="text-emerald-600" />
-              <span>Apartados</span>
+              <BookmarkCheck size={17} className="text-emerald-600 shrink-0" />
+              <span>Apartar 25%</span>
             </motion.a>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-apple-gray">Síguenos:</span>
+            <span className="text-xs font-medium text-apple-gray">Síguenos:</span>
             <SocialLinks config={config} variant="pills" />
           </div>
         </motion.div>
       </div>
+
+      {/* Compact Immediate Trust Strip (Above Catalog for Instant Credibility) */}
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.15 }}
+        className="mt-10 sm:mt-14 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+      >
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
+          <ShieldCheck size={20} className="text-apple-blue shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">2 meses de garantía</p>
+            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Respaldo local directo</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
+          <Truck size={20} className="text-apple-blue shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">Envíos a todo CR</p>
+            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Las 7 provincias</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
+          <CreditCard size={20} className="text-apple-blue shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">SINPE y tarjetas</p>
+            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Pagos seguros en colones</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
+          <BookmarkCheck size={20} className="text-emerald-600 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">Aparta con 25%</p>
+            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Hasta 45 días de plazo</p>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Secondary Compact Special Order Import Bar (Below Hero so it never competes above the fold) */}
+      <motion.div
+        className="w-full mt-4"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.2 }}
+      >
+        <a
+          href="/pedido-especial"
+          onClick={handleNavigateSpecialOrder}
+          className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-white/90 hover:bg-white px-5 py-4 border border-black/5 hover:border-black/15 transition-all"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-apple-bg text-apple-text flex items-center justify-center shrink-0">
+              <Plane size={17} strokeWidth={1.8} />
+            </div>
+            <p className="text-xs sm:text-sm text-apple-gray leading-snug">
+              <strong className="font-semibold text-apple-text">¿Buscas un modelo o capacidad específica?</strong>{' '}
+              Importamos cualquier producto Apple desde USA a pedido especial con garantía certificada.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-apple-blue group-hover:text-apple-blue-hover whitespace-nowrap shrink-0">
+            <span>Cotizar pedido especial</span>
+            <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
+          </span>
+        </a>
+      </motion.div>
     </section>
   );
 }

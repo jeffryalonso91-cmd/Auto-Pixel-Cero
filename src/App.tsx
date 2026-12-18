@@ -24,6 +24,8 @@ import PopupBanner from './components/PopupBanner';
 import ScrollToTop from './components/ScrollToTop';
 import Wallpapers from './components/Wallpapers';
 import WallpapersBanner from './components/WallpapersBanner';
+import FAQ from './components/FAQ';
+import FloatingWhatsApp from './components/FloatingWhatsApp';
 import { PRODUCTS, Product, CONFIG, normalizePrice } from './data';
 import { STARTER_WALLPAPERS, subscribeWallpapers, Wallpaper } from './wallpapers';
 
@@ -585,20 +587,24 @@ export default function App() {
     );
   }
 
+  const availableCount = products.filter(p => p.status !== 'Vendido').length;
+
   return (
     <ConfigContext.Provider value={storeConfig}>
       <div className="min-h-screen bg-apple-bg selection:bg-apple-blue selection:text-white">
         <Header onNavigate={navigateTo} />
         <main>
-          <Hero onNavigate={navigateTo} />
-          <Catalog products={products} />
+          <Hero onNavigate={navigateTo} availableCount={availableCount} />
+          <Catalog products={products} onNavigate={navigateTo} />
           <SpecialServices onNavigate={navigateTo} />
-          <WallpapersBanner wallpapers={wallpapers} onNavigate={navigateTo} />
           <Reviews />
           <Trust />
+          <FAQ />
+          <WallpapersBanner wallpapers={wallpapers} onNavigate={navigateTo} />
         </main>
         <Footer onNavigate={navigateTo} />
         <PopupBanner />
+        <FloatingWhatsApp onNavigate={navigateTo} />
         <ScrollToTop />
       </div>
     </ConfigContext.Provider>

@@ -42,7 +42,7 @@ export default function Trust() {
             Tienda 100% costarricense
           </h2>
           <p className="text-base text-apple-gray leading-relaxed">
-            Comprá con total confianza en el país, precios transparentes en colones y facilidades de pago locales.
+            Comprá con total confianza desde cualquier provincia del país, con envíos a todo Costa Rica, precios transparentes en colones y facilidades de pago locales.
           </p>
         </motion.div>
 
