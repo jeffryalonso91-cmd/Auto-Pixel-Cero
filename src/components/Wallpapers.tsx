@@ -8,6 +8,8 @@ import {
   Clock,
   Download,
   Eye,
+  ImageDown,
+  Loader2,
   Share2,
   Smartphone,
   X,
@@ -16,8 +18,15 @@ import Header from './Header';
 import Footer from './Footer';
 import IPhoneMockup, { MockupCutout } from './IPhoneMockup';
 import {
+  canNativeSaveToGallery,
   CATEGORY_MAP,
-  downloadWallpaperFile,
+  formatBytes,
+  getCachedWallpaperAsset,
+  isMobileDevice,
+  loadFullQualityWallpaperAsset,
+  PreparedDownloadAsset,
+  triggerDirectFileDownload,
+  triggerDirectSaveToGallery,
   Wallpaper,
   WALLPAPER_CATEGORIES,
   WallpaperCategory,
@@ -31,6 +40,11 @@ interface WallpapersProps {
 
 type FilterOption = 'all' | WallpaperCategory;
 
+interface ManualSaveSheetState {
+  wallpaper: Wallpaper;
+  asset: PreparedDownloadAsset;
+}
+
 export default function Wallpapers({ wallpapers, onBack, onNavigate }: WallpapersProps) {
   const [selectedFilter, setSelectedFilter] = useState<FilterOption>('all');
   const [activeWallpaperId, setActiveWallpaperId] = useState<string | null>(null);
@@ -39,6 +53,14 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadedId, setDownloadedId] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+
+  // Preloaded full-resolution original asset for the active preview modal so iOS Share-to-Gallery fires synchronously on tap
+  const [preloadedAsset, setPreloadedAsset] = useState<PreparedDownloadAsset | null>(null);
+  const [preloadingHd, setPreloadingHd] = useState(false);
+
+  // Instant Save-to-Gallery sheet for mobile WebViews or async gesture fallback
+  const [manualSaveSheet, setManualSaveSheet] = useState<ManualSaveSheetState | null>(null);
+  const [mobileMode] = useState<boolean>(() => isMobileDevice());
 
   const countsByCategory = useMemo(() => {
     const counts: Record<FilterOption, number> = {
@@ -66,6 +88,45 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
   }, [filteredWallpapers, activeWallpaperId]);
 
   const activeWallpaper = activeIndex >= 0 ? filteredWallpapers[activeIndex] : null;
+
+  // Automatically preload 100% original resolution file whenever a wallpaper preview opens
+  useEffect(() => {
+    if (!activeWallpaper) {
+      setPreloadedAsset(null);
+      setPreloadingHd(false);
+      return;
+    }
+
+    const cached = getCachedWallpaperAsset(activeWallpaper.id);
+    if (cached) {
+      setPreloadedAsset(cached);
+      setPreloadingHd(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPreloadedAsset(null);
+    setPreloadingHd(true);
+
+    loadFullQualityWallpaperAsset(activeWallpaper)
+      .then((asset) => {
+        if (!cancelled) {
+          setPreloadedAsset(asset);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: fallback triggers on click
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPreloadingHd(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWallpaper]);
 
   const openPreview = (wallpaper: Wallpaper) => {
     setActiveWallpaperId(wallpaper.id);
@@ -95,25 +156,76 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
   }, [filteredWallpapers, activeIndex]);
 
   useEffect(() => {
-    if (!activeWallpaper) return;
+    if (!activeWallpaper && !manualSaveSheet) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closePreview();
-      if (e.key === 'ArrowLeft') showPrev();
-      if (e.key === 'ArrowRight') showNext();
+      if (e.key === 'Escape') {
+        if (manualSaveSheet) {
+          setManualSaveSheet(null);
+        } else {
+          closePreview();
+        }
+        return;
+      }
+      if (!manualSaveSheet && activeWallpaper) {
+        if (e.key === 'ArrowLeft') showPrev();
+        if (e.key === 'ArrowRight') showNext();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeWallpaper, closePreview, showPrev, showNext]);
+  }, [activeWallpaper, manualSaveSheet, closePreview, showPrev, showNext]);
 
-  const handleDownload = async (wallpaper: Wallpaper, e?: React.MouseEvent) => {
+  const markSavedFeedback = (wallpaperId: string) => {
+    setDownloadedId(wallpaperId);
+    window.setTimeout(() => {
+      setDownloadedId((current) => (current === wallpaperId ? null : current));
+    }, 2600);
+  };
+
+  const handleSaveToGallery = async (
+    wallpaper: Wallpaper,
+    e?: React.MouseEvent,
+    explicitAsset?: PreparedDownloadAsset | null
+  ) => {
     if (e) e.stopPropagation();
+
+    // Use synchronously available asset if already in memory so iOS Safari Share-to-Photos fires immediately
+    const readyAsset =
+      explicitAsset ||
+      (activeWallpaper?.id === wallpaper.id ? preloadedAsset : null) ||
+      getCachedWallpaperAsset(wallpaper.id);
+
     setDownloadingId(wallpaper.id);
     try {
-      await downloadWallpaperFile(wallpaper);
-      setDownloadedId(wallpaper.id);
-      window.setTimeout(() => {
-        setDownloadedId((current) => (current === wallpaper.id ? null : current));
-      }, 2400);
+      const { outcome, asset } = await triggerDirectSaveToGallery(
+        wallpaper,
+        readyAsset || undefined
+      );
+
+      if (activeWallpaper?.id === wallpaper.id && !preloadedAsset) {
+        setPreloadedAsset(asset);
+      }
+
+      if (outcome === 'saved-gallery-native' || outcome === 'downloaded-file') {
+        markSavedFeedback(wallpaper.id);
+        setManualSaveSheet(null);
+      } else if (outcome === 'needs-manual-sheet') {
+        setManualSaveSheet({ wallpaper, asset });
+      }
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleDownloadOriginalFile = async (wallpaper: Wallpaper) => {
+    setDownloadingId(wallpaper.id);
+    try {
+      const readyAsset =
+        (activeWallpaper?.id === wallpaper.id ? preloadedAsset : null) ||
+        getCachedWallpaperAsset(wallpaper.id) ||
+        (await loadFullQualityWallpaperAsset(wallpaper));
+      triggerDirectFileDownload(readyAsset);
+      markSavedFeedback(wallpaper.id);
     } finally {
       setDownloadingId(null);
     }
@@ -121,11 +233,12 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
 
   const handleShare = async (wallpaper: Wallpaper) => {
     const shareUrl = `${window.location.origin}/fondos`;
-    const shareText = `Mira este fondo "${wallpaper.title}" para iPhone en Pixel Cero`;
+    const categoryLabel = CATEGORY_MAP[wallpaper.category].label;
+    const shareText = `Mira este fondo para iPhone (${categoryLabel}) en Pixel Cero`;
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `${wallpaper.title} — Fondos Pixel Cero`,
+          title: 'Fondos para iPhone — Pixel Cero',
           text: shareText,
           url: shareUrl,
         });
@@ -147,6 +260,20 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
   const activeCategoryMeta =
     selectedFilter !== 'all' ? CATEGORY_MAP[selectedFilter] : null;
 
+  const activeQualityMeta = useMemo(() => {
+    if (!activeWallpaper) return '';
+    const parts: string[] = [];
+    if (activeWallpaper.hdWidth && activeWallpaper.hdHeight) {
+      parts.push(`${activeWallpaper.hdWidth} × ${activeWallpaper.hdHeight} px`);
+    }
+    parts.push('Calidad original');
+    const sizeBytes = preloadedAsset?.size || activeWallpaper.hdFileSize;
+    if (sizeBytes) {
+      parts.push(formatBytes(sizeBytes));
+    }
+    return parts.join(' · ');
+  }, [activeWallpaper, preloadedAsset]);
+
   return (
     <div className="min-h-screen bg-apple-bg text-apple-text flex flex-col selection:bg-apple-blue selection:text-white">
       <Header onNavigate={onNavigate} />
@@ -166,13 +293,13 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="max-w-2xl">
                 <p className="text-xs font-medium text-apple-gray mb-2.5">
-                  Colección Pixel Cero <span aria-hidden="true">&middot;</span> Descarga gratuita en HD
+                  Colección Pixel Cero <span aria-hidden="true">&middot;</span> Calidad original sin pérdida
                 </p>
                 <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-apple-text [text-wrap:balance]">
                   Fondos de pantalla para tu iPhone
                 </h1>
                 <p className="mt-3 text-base sm:text-lg text-apple-gray leading-relaxed">
-                  Explora diseños seleccionados según la pantalla de tu iPhone, pruébalos con el reloj de bloqueo en vivo y descárgalos al instante.
+                  Explora diseños seleccionados según la pantalla de tu iPhone, pruébalos con el reloj de bloqueo en vivo y guárdalos directo en tu galería en máxima resolución.
                 </p>
               </div>
 
@@ -224,7 +351,7 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
             <p className="text-xs sm:text-sm text-apple-gray">
               {activeCategoryMeta
                 ? `${activeCategoryMeta.compatibility} · ${activeCategoryMeta.description}`
-                : 'Toca cualquier diseño para verlo en tu iPhone con hora real y descargarlo.'}
+                : 'Toca cualquier diseño para verlo con hora real y guardarlo directo en tu galería.'}
             </p>
           </div>
 
@@ -255,6 +382,7 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
               {filteredWallpapers.map((wallpaper) => {
                 const catMeta = CATEGORY_MAP[wallpaper.category];
                 const isDownloaded = downloadedId === wallpaper.id;
+                const isBusy = downloadingId === wallpaper.id;
 
                 return (
                   <motion.article
@@ -276,39 +404,53 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
                           openPreview(wallpaper);
                         }
                       }}
-                      aria-label={`Previsualizar fondo ${wallpaper.title}`}
+                      aria-label={`Previsualizar fondo de ${catMeta.label}`}
                       className="relative bg-white rounded-[28px] sm:rounded-[32px] p-4 sm:p-5 border border-black/5 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-apple-blue"
                     >
                       <div className="max-w-[205px] mx-auto">
                         <IPhoneMockup
                           imageUrl={wallpaper.imageUrl}
-                          title={wallpaper.title}
+                          title={`Fondo para iPhone ${catMeta.label}`}
                           category={wallpaper.category}
                           size="card"
                         />
                       </div>
 
-                      {/* Subtle quick-download button */}
+                      {/* Subtle quick-save button */}
                       <button
                         type="button"
-                        onClick={(e) => handleDownload(wallpaper, e)}
-                        disabled={downloadingId === wallpaper.id}
-                        aria-label={`Descargar ${wallpaper.title}`}
-                        title="Descargar fondo"
-                        className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/90 hover:bg-apple-blue text-apple-text hover:text-white border border-black/5 shadow-xs flex items-center justify-center transition-colors cursor-pointer"
+                        onClick={(e) => handleSaveToGallery(wallpaper, e)}
+                        disabled={isBusy}
+                        aria-label={
+                          mobileMode
+                            ? 'Guardar fondo en galería'
+                            : 'Descargar fondo en máxima calidad'
+                        }
+                        title={mobileMode ? 'Guardar en galería' : 'Descargar en máxima calidad'}
+                        className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/90 hover:bg-apple-blue text-apple-text hover:text-white border border-black/5 shadow-xs flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
                       >
-                        {isDownloaded ? <Check size={16} /> : <Download size={16} />}
+                        {isBusy ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : isDownloaded ? (
+                          <Check size={16} />
+                        ) : mobileMode ? (
+                          <ImageDown size={16} />
+                        ) : (
+                          <Download size={16} />
+                        )}
                       </button>
                     </div>
 
-                    {/* Clean Unboxed Metadata */}
-                    <div className="mt-3.5 px-1 flex items-start justify-between gap-2">
+                    {/* Clean Unboxed Metadata (No Wallpaper Name Shown) */}
+                    <div className="mt-3.5 px-1 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <h2 className="text-sm sm:text-base font-semibold text-apple-text truncate">
-                          {wallpaper.title}
-                        </h2>
-                        <p className="text-xs text-apple-gray mt-0.5 truncate">
-                          {catMeta.label} <span aria-hidden="true">&middot;</span> Alta resolución
+                        <p className="text-sm font-semibold text-apple-text truncate">
+                          {catMeta.label}
+                        </p>
+                        <p className="text-xs text-apple-gray mt-0.5 truncate tabular-nums">
+                          {wallpaper.hdWidth && wallpaper.hdHeight
+                            ? `${wallpaper.hdWidth} × ${wallpaper.hdHeight} px`
+                            : 'Calidad original'}
                         </p>
                       </div>
                       <button
@@ -413,8 +555,8 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
 
                   <div className="w-[238px] sm:w-[264px]">
                     <IPhoneMockup
-                      imageUrl={activeWallpaper.imageUrl}
-                      title={activeWallpaper.title}
+                      imageUrl={preloadedAsset?.objectUrl || activeWallpaper.imageUrl}
+                      title={`Fondo para iPhone ${CATEGORY_MAP[activeWallpaper.category].label}`}
                       category={activeWallpaper.category}
                       cutoutOverride={previewCutout}
                       showLockScreen={showLockClock}
@@ -423,22 +565,25 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
                   </div>
                 </div>
 
-                {/* Right Column: Controls, Info & Download */}
+                {/* Right Column: Controls, Info & Direct Save to Gallery */}
                 <div className="md:col-span-6 p-6 sm:p-9 flex flex-col justify-between">
                   <div>
                     <p className="text-xs font-medium text-apple-gray mb-2">
-                      {CATEGORY_MAP[activeWallpaper.category].label}{' '}
-                      <span aria-hidden="true">&middot;</span>{' '}
+                      Fondo para iPhone <span aria-hidden="true">&middot;</span>{' '}
                       {CATEGORY_MAP[activeWallpaper.category].compatibility}
                     </p>
 
                     <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-apple-text pr-8 [text-wrap:balance]">
-                      {activeWallpaper.title}
+                      {CATEGORY_MAP[activeWallpaper.category].label}
                     </h2>
 
-                    {activeWallpaper.subtitle && (
-                      <p className="text-sm sm:text-base text-apple-gray mt-2.5 leading-relaxed">
-                        {activeWallpaper.subtitle}
+                    <p className="text-sm sm:text-base text-apple-gray mt-2.5 leading-relaxed">
+                      {CATEGORY_MAP[activeWallpaper.category].description}
+                    </p>
+
+                    {activeQualityMeta && (
+                      <p className="text-xs text-apple-gray mt-2 tabular-nums">
+                        {activeQualityMeta}
                       </p>
                     )}
 
@@ -508,27 +653,41 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
                     </div>
                   </div>
 
-                  {/* Primary Download & Share Actions */}
-                  <div className="mt-8 pt-6 border-t border-black/5 space-y-4">
+                  {/* Primary Save to Gallery & Share Actions */}
+                  <div className="mt-8 pt-6 border-t border-black/5 space-y-3.5">
                     <div className="flex flex-wrap items-center gap-3">
                       <button
                         type="button"
-                        onClick={() => handleDownload(activeWallpaper)}
+                        onClick={() => handleSaveToGallery(activeWallpaper, undefined, preloadedAsset)}
                         disabled={downloadingId === activeWallpaper.id}
-                        className="flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-apple-blue hover:bg-apple-blue-hover text-white rounded-full text-sm font-medium transition-colors shadow-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                        className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-apple-blue hover:bg-apple-blue-hover text-white rounded-full text-sm font-medium transition-colors shadow-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
                       >
-                        {downloadedId === activeWallpaper.id ? (
+                        {downloadingId === activeWallpaper.id ? (
+                          <>
+                            <Loader2 size={17} className="animate-spin" />
+                            <span>
+                              {mobileMode ? 'Abriendo galería...' : 'Preparando archivo...'}
+                            </span>
+                          </>
+                        ) : downloadedId === activeWallpaper.id ? (
                           <>
                             <Check size={17} />
-                            <span>Fondo descargado</span>
+                            <span>
+                              {mobileMode ? 'Listo para tu galería' : 'Descargado en calidad original'}
+                            </span>
+                          </>
+                        ) : preloadingHd ? (
+                          <>
+                            <Loader2 size={16} className="animate-spin" />
+                            <span>
+                              {mobileMode ? 'Guardar en galería' : 'Descargar en máxima calidad'}
+                            </span>
                           </>
                         ) : (
                           <>
-                            <Download size={17} />
+                            {mobileMode ? <ImageDown size={17} /> : <Download size={17} />}
                             <span>
-                              {downloadingId === activeWallpaper.id
-                                ? 'Preparando...'
-                                : 'Descargar fondo'}
+                              {mobileMode ? 'Guardar en galería' : 'Descargar en máxima calidad'}
                             </span>
                           </>
                         )}
@@ -544,12 +703,120 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
                       </button>
                     </div>
 
-                    <p className="text-xs text-apple-gray leading-relaxed">
-                      Se descarga la imagen original limpia sin reloj ni marco. En iPhone puedes abrir el archivo en Descargas de Safari y tocar{' '}
-                      <span className="text-apple-text font-medium">Guardar imagen</span> para aplicarlo en tu pantalla de bloqueo.
-                    </p>
+                    {mobileMode && (
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-apple-gray">
+                          Toca <span className="text-apple-text font-medium">Guardar imagen</span> en el menú de tu iPhone para guardarlo en Fotos sin perder nitidez.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadOriginalFile(activeWallpaper)}
+                          className="text-apple-blue hover:text-apple-blue-hover font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          Descargar archivo
+                        </button>
+                      </div>
+                    )}
+
+                    {!mobileMode && (
+                      <p className="text-xs text-apple-gray leading-relaxed">
+                        Se descarga el archivo original limpio sin reloj ni marco en su máxima resolución. Desde tu iPhone, este botón abre directamente la opción{' '}
+                        <span className="text-apple-text font-medium">Guardar en galería</span>.
+                      </p>
+                    )}
                   </div>
                 </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile Full-Resolution Save-to-Gallery Sheet (Fallback for in-app browsers & quick-tap async loads) */}
+      <AnimatePresence>
+        {manualSaveSheet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto"
+            onClick={() => setManualSaveSheet(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl border border-black/10 max-h-[92vh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-apple-gray tabular-nums">
+                    Calidad original · {formatBytes(manualSaveSheet.asset.size)}
+                    {manualSaveSheet.wallpaper.hdWidth && manualSaveSheet.wallpaper.hdHeight
+                      ? ` · ${manualSaveSheet.wallpaper.hdWidth}×${manualSaveSheet.wallpaper.hdHeight}`
+                      : ''}
+                  </p>
+                  <h3 className="text-lg font-semibold text-apple-text truncate mt-0.5">
+                    Guardar fondo en galería
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManualSaveSheet(null)}
+                  aria-label="Cerrar"
+                  className="w-9 h-9 rounded-full bg-apple-bg hover:bg-gray-200 text-apple-text flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Clean full-resolution image for direct iOS long-press "Guardar en Fotos" */}
+              <div className="rounded-2xl overflow-hidden bg-black/95 border border-black/10 mb-4 flex items-center justify-center">
+                <img
+                  src={manualSaveSheet.asset.objectUrl}
+                  alt="Fondo para iPhone Pixel Cero"
+                  className="max-h-[46vh] w-auto object-contain select-auto"
+                />
+              </div>
+
+              <p className="text-xs text-apple-gray text-center mb-4 leading-relaxed">
+                {canNativeSaveToGallery(manualSaveSheet.asset.file)
+                  ? 'Toca el botón azul para abrir el menú nativo y elegir "Guardar imagen", o mantén presionada la imagen de arriba.'
+                  : 'Mantén presionada la imagen de arriba y toca "Guardar en Fotos" para conservar la máxima calidad en tu galería.'}
+              </p>
+
+              <div className="space-y-2.5">
+                {canNativeSaveToGallery(manualSaveSheet.asset.file) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSaveToGallery(
+                        manualSaveSheet.wallpaper,
+                        undefined,
+                        manualSaveSheet.asset
+                      )
+                    }
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-apple-blue hover:bg-apple-blue-hover text-white rounded-full text-sm font-medium transition-colors shadow-xs cursor-pointer"
+                  >
+                    <ImageDown size={17} />
+                    <span>Guardar en galería ahora</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerDirectFileDownload(manualSaveSheet.asset);
+                    markSavedFeedback(manualSaveSheet.wallpaper.id);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-apple-bg hover:bg-gray-200/80 text-apple-text rounded-full text-sm font-medium transition-colors cursor-pointer"
+                >
+                  <Download size={16} />
+                  <span>Descargar archivo original</span>
+                </button>
               </div>
             </motion.div>
           </motion.div>

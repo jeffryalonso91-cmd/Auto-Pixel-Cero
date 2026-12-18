@@ -32,7 +32,7 @@
     },
     "Wallpaper": {
       "title": "Wallpaper",
-      "description": "Curated iPhone wallpaper categorized by screen cutout type.",
+      "description": "Curated iPhone wallpaper categorized by screen cutout type with fast preview and optional full-resolution HD chunks.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -44,9 +44,24 @@
         "imageUrl": { "type": "string", "minLength": 1, "maxLength": 650000 },
         "subtitle": { "type": "string", "maxLength": 120 },
         "featured": { "type": "boolean" },
-        "createdAt": { "type": "number" }
+        "createdAt": { "type": "number" },
+        "hdChunkCount": { "type": "number" },
+        "hdWidth": { "type": "number" },
+        "hdHeight": { "type": "number" },
+        "hdFileSize": { "type": "number" },
+        "hdMimeType": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "title", "category", "imageUrl", "createdAt"]
+    },
+    "WallpaperHdChunk": {
+      "title": "WallpaperHdChunk",
+      "description": "Original lossless quality chunk belonging to a Wallpaper document.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 700000 }
+      },
+      "required": ["index", "data"]
     }
   },
   "firestore": {
@@ -61,6 +76,10 @@
     "/wallpapers/{wallpaperId}": {
       "schema": { "$ref": "#/entities/Wallpaper" },
       "description": "Individual iPhone wallpaper entries uploaded from the admin panel."
+    },
+    "/wallpapers/{wallpaperId}/hd_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/WallpaperHdChunk" },
+      "description": "Full original quality binary chunks for lossless wallpaper downloads."
     }
   }
 }

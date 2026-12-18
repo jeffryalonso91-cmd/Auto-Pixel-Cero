@@ -82,7 +82,7 @@ export default function WallpapersBanner({ wallpapers, onNavigate }: WallpapersB
                 <div className="w-[106px] sm:w-[122px] -mr-5 sm:-mr-6 -rotate-6 translate-y-2 transition-transform duration-300 group-hover:-rotate-8 group-hover:-translate-x-1">
                   <IPhoneMockup
                     imageUrl={showcaseItems[1].imageUrl}
-                    title={showcaseItems[1].title}
+                    title="Fondo para iPhone Pixel Cero"
                     category={showcaseItems[1].category}
                     size="mini"
                   />
@@ -94,7 +94,7 @@ export default function WallpapersBanner({ wallpapers, onNavigate }: WallpapersB
                 <div className="relative z-10 w-[124px] sm:w-[144px] transition-transform duration-300 group-hover:-translate-y-1.5">
                   <IPhoneMockup
                     imageUrl={showcaseItems[0].imageUrl}
-                    title={showcaseItems[0].title}
+                    title="Fondo para iPhone Pixel Cero"
                     category={showcaseItems[0].category}
                     showLockScreen
                     size="card"
@@ -107,7 +107,7 @@ export default function WallpapersBanner({ wallpapers, onNavigate }: WallpapersB
                 <div className="w-[106px] sm:w-[122px] -ml-5 sm:-ml-6 rotate-6 translate-y-2 transition-transform duration-300 group-hover:rotate-8 group-hover:translate-x-1">
                   <IPhoneMockup
                     imageUrl={showcaseItems[2].imageUrl}
-                    title={showcaseItems[2].title}
+                    title="Fondo para iPhone Pixel Cero"
                     category={showcaseItems[2].category}
                     size="mini"
                   />

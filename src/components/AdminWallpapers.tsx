@@ -2,6 +2,8 @@ import React, { useState, useMemo, useRef } from 'react';
 import {
   Check,
   ExternalLink,
+  Images,
+  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -14,7 +16,10 @@ import IPhoneMockup from './IPhoneMockup';
 import {
   CATEGORY_MAP,
   deleteWallpaper,
-  processWallpaperImage,
+  formatBytes,
+  generateDefaultWallpaperTitle,
+  PreparedWallpaperUpload,
+  prepareWallpaperUpload,
   restoreStarterWallpapers,
   saveWallpaper,
   STARTER_WALLPAPERS,
@@ -30,22 +35,49 @@ interface AdminWallpapersProps {
 
 type AdminFilter = 'all' | WallpaperCategory;
 
+interface QueuedWallpaperItem {
+  tempId: string;
+  fileName: string;
+  prepared: PreparedWallpaperUpload;
+  category: WallpaperCategory;
+  featured: boolean;
+}
+
 export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpapersProps) {
   const [filterCategory, setFilterCategory] = useState<AdminFilter>('all');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
+
+  // Shared default category & featured flag for bulk uploads (and single edit)
   const [category, setCategory] = useState<WallpaperCategory>('dynamic-island');
-  const [subtitle, setSubtitle] = useState('');
   const [featured, setFeatured] = useState(true);
-  const [imageUrl, setImageUrl] = useState('');
+
+  // Bulk upload queue state
+  const [queuedItems, setQueuedItems] = useState<QueuedWallpaperItem[]>([]);
+  const [selectedQueueId, setSelectedQueueId] = useState<string | null>(null);
+  const [processingProgress, setProcessingProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+
+  // Single-item edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editPreparedUpload, setEditPreparedUpload] = useState<PreparedWallpaperUpload | null>(null);
+
   const [previewWithClock, setPreviewWithClock] = useState(true);
-  const [processingImage, setProcessingImage] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<Wallpaper | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const editingWallpaper = useMemo(
+    () => (editingId ? wallpapers.find((w) => w.id === editingId) || null : null),
+    [editingId, wallpapers]
+  );
 
   const filteredWallpapers = useMemo(() => {
     if (filterCategory === 'all') return wallpapers;
@@ -70,56 +102,127 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
     return STARTER_WALLPAPERS.some((s) => !existingIds.has(s.id));
   }, [wallpapers]);
 
+  const activeQueueItem = useMemo(() => {
+    if (queuedItems.length === 0) return null;
+    if (selectedQueueId) {
+      const found = queuedItems.find((item) => item.tempId === selectedQueueId);
+      if (found) return found;
+    }
+    return queuedItems[0];
+  }, [queuedItems, selectedQueueId]);
+
+  const isProcessing = processingProgress !== null;
+  const isSaving = uploadProgress !== null;
+
   const resetForm = () => {
     setEditingId(null);
-    setTitle('');
-    setCategory('dynamic-island');
-    setSubtitle('');
-    setFeatured(true);
-    setImageUrl('');
+    setEditImageUrl('');
+    setEditPreparedUpload(null);
+    setQueuedItems([]);
+    setSelectedQueueId(null);
     setFormError(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const startEdit = (wallpaper: Wallpaper) => {
     setEditingId(wallpaper.id);
-    setTitle(wallpaper.title);
     setCategory(wallpaper.category);
-    setSubtitle(wallpaper.subtitle || '');
     setFeatured(Boolean(wallpaper.featured));
-    setImageUrl(wallpaper.imageUrl);
+    setEditImageUrl(wallpaper.imageUrl);
+    setEditPreparedUpload(null);
+    setQueuedItems([]);
+    setSelectedQueueId(null);
     setFormError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFileSelection = async (file: File | null | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setFormError('Selecciona un archivo de imagen válido (JPG, PNG o WebP).');
+  const handleCategoryChange = (nextCategory: WallpaperCategory) => {
+    setCategory(nextCategory);
+    if (!editingId && queuedItems.length > 0) {
+      setQueuedItems((prev) => prev.map((item) => ({ ...item, category: nextCategory })));
+    }
+  };
+
+  const handleFeaturedChange = (nextFeatured: boolean) => {
+    setFeatured(nextFeatured);
+    if (!editingId && queuedItems.length > 0) {
+      setQueuedItems((prev) => prev.map((item) => ({ ...item, featured: nextFeatured })));
+    }
+  };
+
+  const handleFilesSelection = async (fileList: FileList | File[] | null | undefined) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const validImages = files.filter((f) => f.type.startsWith('image/'));
+
+    if (validImages.length === 0) {
+      setFormError('Selecciona al menos una imagen válida (PNG, JPG o WebP).');
       return;
     }
 
     setFormError(null);
-    setProcessingImage(true);
-    try {
-      const optimized = await processWallpaperImage(file);
-      setImageUrl(optimized);
-      if (!title.trim()) {
-        const cleanName = file.name
-          .replace(/\.[^.]+$/, '')
-          .replace(/[-_]+/g, ' ')
-          .trim()
-          .slice(0, 60);
-        if (cleanName) {
-          setTitle(cleanName.charAt(0).toUpperCase() + cleanName.slice(1));
-        }
+
+    // Single-item Edit mode: replace only that wallpaper's image
+    if (editingId) {
+      const targetFile = validImages[0];
+      setProcessingProgress({ done: 0, total: 1 });
+      try {
+        const prepared = await prepareWallpaperUpload(targetFile);
+        setEditPreparedUpload(prepared);
+        setEditImageUrl(prepared.previewDataUrl);
+      } catch (err) {
+        setFormError(
+          err instanceof Error ? err.message : 'No se pudo procesar la imagen seleccionada.'
+        );
+      } finally {
+        setProcessingProgress(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : 'No se pudo procesar la imagen seleccionada.'
-      );
-    } finally {
-      setProcessingImage(false);
+      return;
+    }
+
+    // Bulk Create mode: prepare every selected image in full original quality
+    const skippedCount = files.length - validImages.length;
+    setProcessingProgress({ done: 0, total: validImages.length });
+
+    const newlyPrepared: QueuedWallpaperItem[] = [];
+    const failedNames: string[] = [];
+
+    for (let i = 0; i < validImages.length; i++) {
+      const file = validImages[i];
+      try {
+        const prepared = await prepareWallpaperUpload(file);
+        newlyPrepared.push({
+          tempId: `q_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          prepared,
+          category,
+          featured,
+        });
+      } catch {
+        failedNames.push(file.name);
+      }
+      setProcessingProgress({ done: i + 1, total: validImages.length });
+    }
+
+    setProcessingProgress(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+
+    if (newlyPrepared.length > 0) {
+      setQueuedItems((prev) => [...prev, ...newlyPrepared]);
+      setSelectedQueueId((prev) => prev || newlyPrepared[0].tempId);
+    }
+
+    if (failedNames.length > 0 || skippedCount > 0) {
+      const issues: string[] = [];
+      if (failedNames.length > 0) {
+        issues.push(`No se pudieron leer ${failedNames.length} imagen(es)`);
+      }
+      if (skippedCount > 0) {
+        issues.push(`Se omitieron ${skippedCount} archivo(s) que no eran imágenes`);
+      }
+      setFormError(`${issues.join('. ')}.`);
     }
   };
 
@@ -127,46 +230,142 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    handleFileSelection(file);
+    handleFilesSelection(e.dataTransfer.files);
+  };
+
+  const removeQueueItem = (tempId: string) => {
+    setQueuedItems((prev) => {
+      const next = prev.filter((item) => item.tempId !== tempId);
+      if (selectedQueueId === tempId) {
+        setSelectedQueueId(next[0]?.tempId || null);
+      }
+      return next;
+    });
+  };
+
+  const updateQueueItemCategory = (tempId: string, nextCat: WallpaperCategory) => {
+    setQueuedItems((prev) =>
+      prev.map((item) => (item.tempId === tempId ? { ...item, category: nextCat } : item))
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    if (!imageUrl) {
-      setFormError('Sube una imagen antes de publicar el fondo.');
+    // 1. Editing existing wallpaper
+    if (editingId) {
+      if (!editImageUrl) {
+        setFormError('Selecciona una imagen antes de guardar los cambios.');
+        return;
+      }
+
+      setUploadProgress({ done: 0, total: 1 });
+      try {
+        const existing = wallpapers.find((w) => w.id === editingId);
+        const defaultTitle =
+          existing?.title || generateDefaultWallpaperTitle(category, wallpapers.length + 1);
+
+        await saveWallpaper({
+          id: editingId,
+          title: defaultTitle,
+          category,
+          imageUrl: editImageUrl,
+          originalDataUrl: editPreparedUpload?.originalDataUrl,
+          hdWidth: editPreparedUpload?.width ?? existing?.hdWidth,
+          hdHeight: editPreparedUpload?.height ?? existing?.hdHeight,
+          hdFileSize: editPreparedUpload?.fileSize ?? existing?.hdFileSize,
+          hdMimeType: editPreparedUpload?.mimeType ?? existing?.hdMimeType,
+          existingHdChunkCount: existing?.hdChunkCount,
+          subtitle: existing?.subtitle || '',
+          featured,
+          createdAt: existing?.createdAt || Date.now(),
+        });
+
+        setUploadProgress({ done: 1, total: 1 });
+        onNotify?.('Fondo actualizado correctamente', 'success');
+        resetForm();
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'No se pudo actualizar el fondo. Intenta de nuevo.';
+        setFormError(msg);
+        onNotify?.('Error al actualizar el fondo', 'error');
+      } finally {
+        setUploadProgress(null);
+      }
       return;
     }
 
-    setSaving(true);
-    try {
-      const existing = editingId ? wallpapers.find((w) => w.id === editingId) : undefined;
-      await saveWallpaper({
-        id: editingId || undefined,
-        title: title.trim() || 'Fondo Pixel Cero',
-        category,
-        imageUrl,
-        subtitle: subtitle.trim(),
-        featured,
-        createdAt: existing?.createdAt || Date.now(),
-      });
+    // 2. Bulk Publish mode
+    if (queuedItems.length === 0) {
+      setFormError('Agrega al menos una imagen antes de publicar.');
+      return;
+    }
 
+    const total = queuedItems.length;
+    setUploadProgress({ done: 0, total });
+
+    // Compute per-category sequence counters starting after existing count
+    const categorySeq: Record<WallpaperCategory, number> = {
+      'dynamic-island': counts['dynamic-island'],
+      notch: counts.notch,
+      universal: counts.universal,
+    };
+
+    const baseTimestamp = Date.now();
+    const remainingFailed: QueuedWallpaperItem[] = [];
+    let successCount = 0;
+
+    for (let i = 0; i < queuedItems.length; i++) {
+      const item = queuedItems[i];
+      categorySeq[item.category] += 1;
+      const autoTitle = generateDefaultWallpaperTitle(item.category, categorySeq[item.category]);
+
+      try {
+        await saveWallpaper({
+          title: autoTitle,
+          category: item.category,
+          imageUrl: item.prepared.previewDataUrl,
+          originalDataUrl: item.prepared.originalDataUrl,
+          hdWidth: item.prepared.width,
+          hdHeight: item.prepared.height,
+          hdFileSize: item.prepared.fileSize,
+          hdMimeType: item.prepared.mimeType,
+          subtitle: '',
+          featured: item.featured,
+          createdAt: baseTimestamp + i,
+        });
+        successCount += 1;
+      } catch {
+        remainingFailed.push(item);
+      }
+      setUploadProgress({ done: i + 1, total });
+    }
+
+    setUploadProgress(null);
+
+    if (remainingFailed.length === 0) {
       onNotify?.(
-        editingId
-          ? 'Fondo actualizado correctamente'
-          : 'Fondo publicado en la galería de iPhone',
+        successCount === 1
+          ? '1 fondo publicado en calidad original'
+          : `${successCount} fondos publicados en calidad original`,
         'success'
       );
       resetForm();
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'No se pudo guardar el fondo. Intenta de nuevo.';
-      setFormError(msg);
-      onNotify?.('Error al guardar el fondo', 'error');
-    } finally {
-      setSaving(false);
+    } else {
+      setQueuedItems(remainingFailed);
+      setSelectedQueueId(remainingFailed[0]?.tempId || null);
+      const errorMsg =
+        successCount > 0
+          ? `Se publicaron ${successCount} fondo(s), pero ${remainingFailed.length} no se pudieron subir (revisa peso o conexión e intenta de nuevo).`
+          : 'No se pudieron subir los fondos seleccionados. Verifica tu conexión o el tamaño de archivo (máx. 10 MB c/u).';
+      setFormError(errorMsg);
+      onNotify?.(
+        successCount > 0
+          ? `${successCount} publicados · ${remainingFailed.length} con error`
+          : 'Error al subir los fondos',
+        'error'
+      );
     }
   };
 
@@ -177,6 +376,11 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
         title: wallpaper.title,
         category: wallpaper.category,
         imageUrl: wallpaper.imageUrl,
+        hdWidth: wallpaper.hdWidth,
+        hdHeight: wallpaper.hdHeight,
+        hdFileSize: wallpaper.hdFileSize,
+        hdMimeType: wallpaper.hdMimeType,
+        existingHdChunkCount: wallpaper.hdChunkCount,
         subtitle: wallpaper.subtitle || '',
         featured: !wallpaper.featured,
         createdAt: wallpaper.createdAt,
@@ -216,17 +420,47 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
     }
   };
 
+  // Active mockup preview source & category
+  const livePreviewImage = editingId
+    ? editPreparedUpload?.originalDataUrl || editImageUrl
+    : activeQueueItem?.prepared.originalDataUrl || '';
+
+  const livePreviewCategory: WallpaperCategory = editingId
+    ? category
+    : activeQueueItem?.category || category;
+
+  const livePreviewResolution = useMemo(() => {
+    if (editingId) {
+      const w = editPreparedUpload?.width ?? editingWallpaper?.hdWidth;
+      const h = editPreparedUpload?.height ?? editingWallpaper?.hdHeight;
+      const bytes = editPreparedUpload?.fileSize ?? editingWallpaper?.hdFileSize;
+      if (w && h) {
+        const sizeStr = formatBytes(bytes);
+        return `${w} × ${h} px${sizeStr ? ` · ${sizeStr}` : ''}`;
+      }
+      return null;
+    }
+    if (activeQueueItem) {
+      const { width, height, fileSize } = activeQueueItem.prepared;
+      const sizeStr = formatBytes(fileSize);
+      return `${width} × ${height} px${sizeStr ? ` · ${sizeStr}` : ''}`;
+    }
+    return null;
+  }, [editingId, editPreparedUpload, editingWallpaper, activeQueueItem]);
+
   return (
     <div className="space-y-8">
-      {/* Upload & Live Preview Studio */}
+      {/* Bulk Upload & Live Preview Studio */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-100">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <h2 className="text-2xl font-semibold text-apple-text tracking-tight">
-              {editingId ? 'Editar fondo de pantalla' : 'Subir nuevo fondo para iPhone'}
+              {editingId ? 'Editar fondo de pantalla' : 'Subir fondos en lote para iPhone'}
             </h2>
             <p className="text-sm text-apple-gray mt-1">
-              Sube tu imagen, elige el tipo de pantalla y revisa en vivo cómo se ve con el recorte del iPhone.
+              {editingId
+                ? 'Actualiza la categoría, el estado en portada o reemplaza la imagen en máxima calidad.'
+                : 'Selecciona o arrastra varias imágenes a la vez. Se guardan en calidad original con nombre automático (oculto para los clientes).'}
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -255,66 +489,12 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
         <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Form Fields */}
           <div className="lg:col-span-7 space-y-5">
-            {/* Drag & Drop Image Uploader */}
+            {/* Category Selector (applied automatically to uploaded batch) */}
             <div>
               <label className="block text-sm font-medium text-apple-text mb-2">
-                Imagen del fondo (vertical recomendada 9:19.5)
-              </label>
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={handleDrop}
-                className={`relative rounded-2xl border-2 border-dashed p-5 transition-colors ${
-                  dragActive
-                    ? 'border-apple-blue bg-blue-50/40'
-                    : 'border-gray-200 bg-apple-bg/60 hover:border-gray-300'
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleFileSelection(e.target.files?.[0])}
-                  className="hidden"
-                  id="wallpaper-file-upload"
-                />
-
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 text-center sm:text-left">
-                    <div className="w-11 h-11 rounded-2xl bg-white border border-black/5 flex items-center justify-center text-apple-blue shrink-0">
-                      <Upload size={20} />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-apple-text">
-                        {processingImage
-                          ? 'Optimizando imagen en alta nitidez...'
-                          : imageUrl
-                            ? 'Imagen lista para publicar'
-                            : 'Arrastra una imagen o selecciónala'}
-                      </p>
-                      <p className="text-xs text-apple-gray mt-0.5">
-                        JPG, PNG o WebP · Se optimiza automáticamente para iPhone Retina
-                      </p>
-                    </div>
-                  </div>
-
-                  <label
-                    htmlFor="wallpaper-file-upload"
-                    className="px-4 py-2.5 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-xs font-medium text-apple-text transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
-                  >
-                    {imageUrl ? 'Cambiar imagen' : 'Elegir archivo'}
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Category Selector */}
-            <div>
-              <label className="block text-sm font-medium text-apple-text mb-2">
-                Tipo de pantalla / Isla Dinámica
+                {editingId
+                  ? 'Tipo de pantalla / Isla Dinámica'
+                  : 'Tipo de pantalla para este lote'}
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {WALLPAPER_CATEGORIES.map((cat) => {
@@ -323,7 +503,7 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategory(cat.id)}
+                      onClick={() => handleCategoryChange(cat.id)}
                       className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-apple-text text-white border-apple-text shadow-xs'
@@ -344,36 +524,166 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
               </div>
             </div>
 
-            {/* Title & Optional Subtitle */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-apple-text mb-1.5">
-                  Título del fondo
+            {/* Drag & Drop Multi-File Uploader */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-sm font-medium text-apple-text">
+                  {editingId
+                    ? 'Imagen del fondo (máxima calidad)'
+                    : 'Imágenes del lote (puedes seleccionar varias)'}
                 </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ej. Eclipse Titanio"
-                  className="w-full px-4 py-3 bg-apple-bg rounded-2xl border border-transparent focus:border-apple-blue focus:bg-white outline-none transition-all text-sm"
-                />
+                {!editingId && queuedItems.length > 0 && (
+                  <span className="text-xs font-medium text-apple-blue tabular-nums">
+                    {queuedItems.length}{' '}
+                    {queuedItems.length === 1 ? 'imagen lista' : 'imágenes listas'}
+                  </span>
+                )}
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-apple-text mb-1.5">
-                  Nota breve (opcional)
-                </label>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={handleDrop}
+                className={`relative rounded-2xl border-2 border-dashed p-5 transition-colors ${
+                  dragActive
+                    ? 'border-apple-blue bg-blue-50/40'
+                    : 'border-gray-200 bg-apple-bg/60 hover:border-gray-300'
+                }`}
+              >
                 <input
-                  type="text"
-                  maxLength={120}
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Ej. Ideal para iPhone 16 Pro oscuro"
-                  className="w-full px-4 py-3 bg-apple-bg rounded-2xl border border-transparent focus:border-apple-blue focus:bg-white outline-none transition-all text-sm"
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple={!editingId}
+                  onChange={(e) => handleFilesSelection(e.target.files)}
+                  className="hidden"
+                  id="wallpaper-file-upload"
                 />
+
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 text-center sm:text-left">
+                    <div className="w-11 h-11 rounded-2xl bg-white border border-black/5 flex items-center justify-center text-apple-blue shrink-0">
+                      {isProcessing ? (
+                        <Loader2 size={20} className="animate-spin" />
+                      ) : editingId ? (
+                        <Upload size={20} />
+                      ) : (
+                        <Images size={20} />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-apple-text">
+                        {isProcessing
+                          ? `Preparando ${processingProgress.done} de ${processingProgress.total} en calidad original...`
+                          : editingId
+                            ? 'Imagen actual lista en máxima calidad'
+                            : queuedItems.length > 0
+                              ? 'Arrastra más fondos o agrega otro bloque'
+                              : 'Arrastra varios fondos aquí o selecciónalos'}
+                      </p>
+                      <p className="text-xs text-apple-gray mt-0.5 tabular-nums">
+                        PNG, JPG o WebP · Calidad original conservada (hasta 10 MB c/u) · Nombre automático
+                      </p>
+                    </div>
+                  </div>
+
+                  <label
+                    htmlFor="wallpaper-file-upload"
+                    className="px-4 py-2.5 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-xs font-medium text-apple-text transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+                  >
+                    {editingId
+                      ? 'Cambiar imagen'
+                      : queuedItems.length > 0
+                        ? 'Agregar más'
+                        : 'Elegir imágenes'}
+                  </label>
+                </div>
               </div>
             </div>
+
+            {/* Queued Bulk Items Grid */}
+            {!editingId && queuedItems.length > 0 && (
+              <div className="rounded-2xl bg-apple-bg/60 border border-black/5 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-apple-gray">
+                    Cola de subida · Toca cualquiera para previsualizar en el iPhone
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    disabled={isSaving}
+                    className="text-xs font-medium text-apple-gray hover:text-red-600 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Vaciar cola
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[300px] overflow-y-auto pr-1">
+                  {queuedItems.map((item, idx) => {
+                    const isSelected = activeQueueItem?.tempId === item.tempId;
+                    return (
+                      <div
+                        key={item.tempId}
+                        onClick={() => setSelectedQueueId(item.tempId)}
+                        className={`relative rounded-xl bg-white p-2 border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-apple-blue ring-2 ring-apple-blue/20'
+                            : 'border-black/5 hover:border-black/15'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeQueueItem(item.tempId);
+                          }}
+                          disabled={isSaving}
+                          aria-label="Quitar de la cola"
+                          className="absolute -top-1.5 -right-1.5 z-10 w-6 h-6 rounded-full bg-apple-text text-white hover:bg-red-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+
+                        <div className="aspect-[9/16] rounded-lg overflow-hidden bg-black mb-2">
+                          <img
+                            src={item.prepared.previewDataUrl}
+                            alt={`Fondo en cola ${idx + 1}`}
+                            className="w-full h-full object-cover block"
+                          />
+                        </div>
+
+                        <p className="text-[10px] text-apple-gray tabular-nums truncate">
+                          {item.prepared.width}×{item.prepared.height} ·{' '}
+                          {formatBytes(item.prepared.fileSize)}
+                        </p>
+
+                        <select
+                          aria-label="Categoría de este fondo"
+                          value={item.category}
+                          disabled={isSaving}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            updateQueueItemCategory(
+                              item.tempId,
+                              e.target.value as WallpaperCategory
+                            )
+                          }
+                          className="mt-1.5 w-full text-[11px] font-medium text-apple-text bg-apple-bg rounded-lg px-2 py-1 border border-black/5 outline-none focus:border-apple-blue cursor-pointer"
+                        >
+                          {WALLPAPER_CATEGORIES.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Featured Toggle */}
             <label className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-apple-bg/70 border border-black/5 cursor-pointer">
@@ -388,10 +698,34 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
               <input
                 type="checkbox"
                 checked={featured}
-                onChange={(e) => setFeatured(e.target.checked)}
+                onChange={(e) => handleFeaturedChange(e.target.checked)}
                 className="w-5 h-5 accent-apple-blue rounded cursor-pointer shrink-0"
               />
             </label>
+
+            {/* Live Bulk Upload Progress Bar */}
+            {uploadProgress && (
+              <div className="rounded-2xl bg-apple-bg/80 border border-black/5 p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs font-medium text-apple-text tabular-nums">
+                  <span>
+                    Subiendo en calidad original ({uploadProgress.done} de {uploadProgress.total})...
+                  </span>
+                  <span>
+                    {Math.round((uploadProgress.done / Math.max(1, uploadProgress.total)) * 100)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-gray-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-apple-blue rounded-full transition-all duration-200"
+                    style={{
+                      width: `${Math.round(
+                        (uploadProgress.done / Math.max(1, uploadProgress.total)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             {formError && (
               <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-2xl px-4 py-3">
@@ -402,25 +736,42 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="submit"
-                disabled={saving || processingImage}
+                disabled={
+                  isSaving ||
+                  isProcessing ||
+                  (editingId ? !editImageUrl : queuedItems.length === 0)
+                }
                 className="inline-flex items-center justify-center gap-2 px-7 py-3.5 bg-apple-blue hover:bg-apple-blue-hover text-white rounded-full text-sm font-medium transition-colors shadow-xs disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
-                {editingId ? <Check size={17} /> : <Plus size={17} />}
+                {isSaving ? (
+                  <Loader2 size={17} className="animate-spin" />
+                ) : editingId ? (
+                  <Check size={17} />
+                ) : (
+                  <Plus size={17} />
+                )}
                 <span>
-                  {saving
-                    ? 'Guardando...'
+                  {isSaving
+                    ? uploadProgress && uploadProgress.total > 1
+                      ? `Subiendo ${uploadProgress.done}/${uploadProgress.total}...`
+                      : 'Subiendo en calidad original...'
                     : editingId
                       ? 'Guardar cambios'
-                      : 'Publicar fondo'}
+                      : queuedItems.length > 1
+                        ? `Publicar ${queuedItems.length} fondos`
+                        : queuedItems.length === 1
+                          ? 'Publicar 1 fondo'
+                          : 'Publicar fondos'}
                 </span>
               </button>
-              {(imageUrl || title || subtitle) && !editingId && (
+              {!editingId && queuedItems.length > 0 && (
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={resetForm}
-                  className="px-5 py-3.5 bg-gray-100 hover:bg-gray-200 text-apple-text rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-5 py-3.5 bg-gray-100 hover:bg-gray-200 text-apple-text rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
                 >
-                  Limpiar
+                  Limpiar cola
                 </button>
               )}
             </div>
@@ -430,7 +781,7 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
           <div className="lg:col-span-5 bg-apple-bg/70 rounded-3xl p-6 border border-black/5 flex flex-col items-center">
             <div className="w-full flex items-center justify-between mb-4">
               <span className="text-xs font-medium text-apple-gray">
-                Vista previa en vivo · {CATEGORY_MAP[category].label}
+                Vista previa · {CATEGORY_MAP[livePreviewCategory].label}
               </span>
               <button
                 type="button"
@@ -443,16 +794,18 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
 
             <div className="w-[196px] sm:w-[212px]">
               <IPhoneMockup
-                imageUrl={imageUrl}
-                title={title || 'Vista previa del fondo'}
-                category={category}
+                imageUrl={livePreviewImage}
+                title="Vista previa del fondo"
+                category={livePreviewCategory}
                 showLockScreen={previewWithClock}
                 size="card"
               />
             </div>
 
-            <p className="text-[11px] text-apple-gray text-center mt-4 max-w-[230px]">
-              Así verá el visitante el fondo con el recorte de {CATEGORY_MAP[category].label.toLowerCase()}.
+            <p className="text-[11px] text-apple-gray text-center mt-4 max-w-[240px] tabular-nums">
+              {livePreviewResolution
+                ? `Calidad original · ${livePreviewResolution}`
+                : `Así verá el visitante cada fondo con el recorte de ${CATEGORY_MAP[livePreviewCategory].label.toLowerCase()}.`}
             </p>
           </div>
         </form>
@@ -533,8 +886,9 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
                     />
                   </div>
                   <h4 className="text-sm font-semibold text-apple-text truncate">{wp.title}</h4>
-                  <p className="text-xs text-apple-gray truncate mt-0.5">
+                  <p className="text-xs text-apple-gray truncate mt-0.5 tabular-nums">
                     {CATEGORY_MAP[wp.category].label}
+                    {wp.hdWidth && wp.hdHeight ? ` · ${wp.hdWidth}×${wp.hdHeight}` : ''}
                     {wp.featured ? ' · Portada' : ''}
                   </p>
                 </div>
@@ -584,7 +938,11 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
           <div className="bg-white rounded-3xl p-7 max-w-sm w-full shadow-2xl border border-black/5">
             <h3 className="text-xl font-semibold text-apple-text mb-2">¿Eliminar fondo?</h3>
             <p className="text-sm text-apple-gray mb-6">
-              Se eliminará <span className="font-semibold text-apple-text">"{deleteConfirm.title}"</span> de la galería pública de fondos.
+              Se eliminará este fondo de{' '}
+              <span className="font-semibold text-apple-text">
+                {CATEGORY_MAP[deleteConfirm.category].label}
+              </span>{' '}
+              de la galería pública.
             </p>
             <div className="flex gap-3">
               <button
