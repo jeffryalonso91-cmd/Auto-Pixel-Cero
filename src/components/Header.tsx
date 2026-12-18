@@ -42,6 +42,23 @@ export default function Header({ onNavigate }: HeaderProps) {
     }
   };
 
+  const handleRouteClick = (e: React.MouseEvent, route: string) => {
+    e.preventDefault();
+    if (onNavigate) {
+      onNavigate(route);
+    } else {
+      window.history.pushState({}, '', route);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const isWallpapersRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.replace(/\/+$/, '') === '/fondos' ||
+      window.location.hash === '#fondos' ||
+      window.location.hash === '#/fondos');
+
   return (
     <motion.header
       className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
@@ -67,12 +84,23 @@ export default function Header({ onNavigate }: HeaderProps) {
 
         <div className="flex items-center gap-1.5 sm:gap-6 shrink-0">
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-            <a href="/" onClick={handleHomeClick} className="text-apple-text/80 hover:text-apple-text transition-colors py-1">Inicio</a>
-            <a href="/#catalog" onClick={(e) => handleSectionClick(e, '#catalog')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1">Disponibles</a>
-            <a href="/#servicios" onClick={(e) => handleSectionClick(e, '#servicios')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1">Apartados</a>
-            <a href="/#reviews" onClick={(e) => handleSectionClick(e, '#reviews')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1">Reseñas</a>
-            <a href="/#contact" onClick={(e) => handleSectionClick(e, '#contact')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1">Contacto</a>
+          <nav className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium">
+            <a href="/" onClick={handleHomeClick} className="text-apple-text/80 hover:text-apple-text transition-colors py-1 whitespace-nowrap shrink-0">Inicio</a>
+            <a href="/#catalog" onClick={(e) => handleSectionClick(e, '#catalog')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1 whitespace-nowrap shrink-0">Disponibles</a>
+            <a href="/#servicios" onClick={(e) => handleSectionClick(e, '#servicios')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1 whitespace-nowrap shrink-0">Apartados</a>
+            <a
+              href="/fondos"
+              onClick={(e) => handleRouteClick(e, '/fondos')}
+              className={`transition-colors py-1 whitespace-nowrap shrink-0 ${
+                isWallpapersRoute
+                  ? 'text-apple-blue font-semibold'
+                  : 'text-apple-text/80 hover:text-apple-text'
+              }`}
+            >
+              Fondos
+            </a>
+            <a href="/#reviews" onClick={(e) => handleSectionClick(e, '#reviews')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1 whitespace-nowrap shrink-0">Reseñas</a>
+            <a href="/#contact" onClick={(e) => handleSectionClick(e, '#contact')} className="text-apple-text/80 hover:text-apple-text transition-colors py-1 whitespace-nowrap shrink-0">Contacto</a>
           </nav>
           
           <div className="h-4 w-px bg-gray-200 hidden md:block" />
@@ -131,6 +159,18 @@ export default function Header({ onNavigate }: HeaderProps) {
                 className="py-2.5 px-3 rounded-xl hover:bg-black/5 active:bg-black/10 transition-colors"
               >
                 Apartados
+              </a>
+              <a
+                href="/fondos"
+                onClick={(e) => {
+                  setMobileMenuOpen(false);
+                  handleRouteClick(e, '/fondos');
+                }}
+                className={`py-2.5 px-3 rounded-xl hover:bg-black/5 active:bg-black/10 transition-colors ${
+                  isWallpapersRoute ? 'text-apple-blue font-semibold' : ''
+                }`}
+              >
+                Fondos de Pantalla
               </a>
               <a
                 href="/#reviews"

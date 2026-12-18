@@ -22,11 +22,14 @@ import Admin from './components/Admin';
 import Reviews from './components/Reviews';
 import PopupBanner from './components/PopupBanner';
 import ScrollToTop from './components/ScrollToTop';
+import Wallpapers from './components/Wallpapers';
+import WallpapersBanner from './components/WallpapersBanner';
 import { PRODUCTS, Product, CONFIG, normalizePrice } from './data';
+import { STARTER_WALLPAPERS, subscribeWallpapers, Wallpaper } from './wallpapers';
 
 export const ConfigContext = createContext(CONFIG);
 
-type Route = 'home' | 'admin' | 'terminos-apartado' | 'terminos-importacion' | 'pedido-especial';
+type Route = 'home' | 'admin' | 'terminos-apartado' | 'terminos-importacion' | 'pedido-especial' | 'fondos';
 
 const getInitialRoute = (): Route => {
   if (typeof window === 'undefined') return 'home';
@@ -42,6 +45,9 @@ const getInitialRoute = (): Route => {
   }
   if (path === '/pedido-especial' || hash === '#/pedido-especial' || hash === '#pedido-especial') {
     return 'pedido-especial';
+  }
+  if (path === '/fondos' || hash === '#/fondos' || hash === '#fondos') {
+    return 'fondos';
   }
   return 'home';
 };
@@ -90,10 +96,18 @@ const getInitialConfig = () => {
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>(getInitialProducts);
+  const [wallpapers, setWallpapers] = useState<Wallpaper[]>(STARTER_WALLPAPERS);
   const [storeConfig, setStoreConfig] = useState(getInitialConfig);
   const [currentRoute, setCurrentRoute] = useState<Route>(getInitialRoute);
   const commentsMapRef = useRef<Record<string, string>>({});
   const timestampsMapRef = useRef<Record<string, string | number>>({});
+
+  useEffect(() => {
+    const unsubscribe = subscribeWallpapers((nextWallpapers) => {
+      setWallpapers(nextWallpapers);
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     try {
@@ -393,6 +407,12 @@ export default function App() {
         path: '/terminos-importacion',
         robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
       },
+      fondos: {
+        title: `Fondos de Pantalla para iPhone (Isla Dinámica y Notch) | ${brand}`,
+        description: `Descarga gratis fondos de pantalla HD para iPhone organizados por Isla Dinámica, Notch clásico y Universal con vista previa en vivo en ${brand}.`,
+        path: '/fondos',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      },
       admin: {
         title: `Administración | ${brand}`,
         description: `Panel de administración de inventario y configuración de ${brand}.`,
@@ -515,8 +535,27 @@ export default function App() {
   if (currentRoute === 'admin') {
     return (
       <ErrorBoundary>
-        <Admin products={products} setProducts={setProducts} storeConfig={storeConfig} setStoreConfig={setStoreConfig} />
+        <Admin
+          products={products}
+          setProducts={setProducts}
+          storeConfig={storeConfig}
+          setStoreConfig={setStoreConfig}
+          wallpapers={wallpapers}
+        />
       </ErrorBoundary>
+    );
+  }
+
+  if (currentRoute === 'fondos') {
+    return (
+      <ConfigContext.Provider value={storeConfig}>
+        <Wallpapers
+          wallpapers={wallpapers}
+          onBack={() => navigateTo('/')}
+          onNavigate={navigateTo}
+        />
+        <ScrollToTop />
+      </ConfigContext.Provider>
     );
   }
 
@@ -554,6 +593,7 @@ export default function App() {
           <Hero onNavigate={navigateTo} />
           <Catalog products={products} />
           <SpecialServices onNavigate={navigateTo} />
+          <WallpapersBanner wallpapers={wallpapers} onNavigate={navigateTo} />
           <Reviews />
           <Trust />
         </main>

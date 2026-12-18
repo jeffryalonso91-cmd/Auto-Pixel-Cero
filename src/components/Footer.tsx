@@ -71,6 +71,15 @@ export default function Footer({ onNavigate }: FooterProps) {
                   Términos de Importación
                 </a>
               </li>
+              <li>
+                <a 
+                  href="/fondos" 
+                  onClick={(e) => handleLinkClick(e, '/fondos')}
+                  className="hover:text-apple-text transition-colors"
+                >
+                  Fondos de Pantalla
+                </a>
+              </li>
             </ul>
           </div>
 

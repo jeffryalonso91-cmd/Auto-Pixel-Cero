@@ -1,31 +1,66 @@
 {
-  "products": ["firestore"],
-  "collections": [
-    {
-      "name": "products",
-      "fields": [
-        { "name": "id", "type": "string" },
-        { "name": "model", "type": "string" },
-        { "name": "storage", "type": "string" },
-        { "name": "condition", "type": "string" },
-        { "name": "battery", "type": "string" },
-        { "name": "price", "type": "number" },
-        { "name": "status", "type": "string" },
-        { "name": "images", "type": "array" },
-        { "name": "comments", "type": "string" }
-      ],
-      "rules": "allow read: if true; allow write: if true;"
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Apple device listed in the Pixel Cero inventory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "model": { "type": "string", "maxLength": 120 },
+        "storage": { "type": "string", "maxLength": 40 },
+        "condition": { "type": "string", "maxLength": 60 },
+        "battery": { "type": "string", "maxLength": 40 },
+        "price": { "type": "number" },
+        "status": { "type": "string", "maxLength": 40 },
+        "images": { "type": "array" },
+        "comments": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["id", "model", "price"]
     },
-    {
-      "name": "config",
-      "fields": [
-        { "name": "storeName", "type": "string" },
-        { "name": "whatsappNumber", "type": "string" },
-        { "name": "email", "type": "string" },
-        { "name": "instagramUrl", "type": "string" },
-        { "name": "businessHours", "type": "string" }
-      ],
-      "rules": "allow read: if true; allow write: if true;"
+    "StoreConfig": {
+      "title": "StoreConfig",
+      "description": "Store metadata and wallpaper preferences.",
+      "type": "object",
+      "properties": {
+        "storeName": { "type": "string", "maxLength": 80 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "instagramUrl": { "type": "string", "maxLength": 250 },
+        "businessHours": { "type": "string", "maxLength": 160 },
+        "hiddenStarterIds": { "type": "array" }
+      }
+    },
+    "Wallpaper": {
+      "title": "Wallpaper",
+      "description": "Curated iPhone wallpaper categorized by screen cutout type.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": {
+          "type": "string",
+          "enum": ["dynamic-island", "notch", "universal"]
+        },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 650000 },
+        "subtitle": { "type": "string", "maxLength": 120 },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "title", "category", "imageUrl", "createdAt"]
     }
-  ]
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Inventory devices mirrored from the storefront catalog."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/StoreConfig" },
+      "description": "Store configuration and dismissed starter wallpaper IDs."
+    },
+    "/wallpapers/{wallpaperId}": {
+      "schema": { "$ref": "#/entities/Wallpaper" },
+      "description": "Individual iPhone wallpaper entries uploaded from the admin panel."
+    }
+  }
 }

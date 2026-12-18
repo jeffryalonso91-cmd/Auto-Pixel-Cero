@@ -5,8 +5,10 @@ import { db } from '../firebase';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { Product, formatPrice, normalizePrice, sortProducts } from '../data';
 import { buildHumanFallbackDescription, buildPromptAndSystemInstruction } from '../descriptionGenerator';
-import { Plus, Pencil, Trash2, X, ArrowLeft, Lock, Upload, Key, ShieldCheck, RefreshCw, Instagram, Facebook, RotateCcw } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, ArrowLeft, Lock, Upload, Key, ShieldCheck, RefreshCw, Instagram, Facebook, RotateCcw, Smartphone } from 'lucide-react';
 import { TikTokSvg } from './SocialIcons';
+import AdminWallpapers from './AdminWallpapers';
+import { Wallpaper } from '../wallpapers';
 
 
 async function hashPassword(password: string) {
@@ -183,12 +185,14 @@ export default function Admin({
   products,
   setProducts,
   storeConfig,
-  setStoreConfig
+  setStoreConfig,
+  wallpapers = []
 }: {
   products: Product[];
   setProducts: (p: Product[]) => void;
   storeConfig: any;
   setStoreConfig: (c: any) => void;
+  wallpapers?: Wallpaper[];
 }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [username, setUsername] = useState('');
@@ -349,7 +353,7 @@ export default function Admin({
     setAiDescriptionError(null);
   };
 
-  const [activeTab, setActiveTab] = useState<'inventory' | 'config' | 'users' | 'reviews'>('inventory');
+  const [activeTab, setActiveTab] = useState<'inventory' | 'wallpapers' | 'config' | 'users' | 'reviews'>('inventory');
   const [reviews, setReviews] = useState<any[]>([]);
   const [deleteReviewConfirm, setDeleteReviewConfirm] = useState<any | null>(null);
   const [reviewActionLoading, setReviewActionLoading] = useState<string | null>(null);
@@ -923,33 +927,43 @@ export default function Admin({
             <p className="text-apple-gray mt-2">Gestiona el inventario y la configuración de tu tienda.</p>
           </div>
 
-          <div className="flex gap-2 p-1 bg-gray-200/50 rounded-2xl w-fit">
+          <div className="flex flex-wrap gap-2 p-1 bg-gray-200/50 rounded-2xl w-fit">
             <button
               onClick={() => setActiveTab('inventory')}
-              className={`px-6 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === 'inventory' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
+              className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${activeTab === 'inventory' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
             >
               Inventario
             </button>
             <button
+              onClick={() => setActiveTab('wallpapers')}
+              className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${activeTab === 'wallpapers' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
+            >
+              Fondos de Pantalla ({wallpapers.length})
+            </button>
+            <button
               onClick={() => { setActiveTab('config'); setTempConfig(storeConfig || {}); }}
-              className={`px-6 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === 'config' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
+              className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${activeTab === 'config' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
             >
               Ajustes de Tienda
             </button>
             <button
               onClick={() => setActiveTab('users')}
-              className={`px-6 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === 'users' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
+              className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${activeTab === 'users' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
             >
               Usuarios
             </button>
-                      <button
+            <button
               onClick={() => setActiveTab('reviews')}
-              className={`px-6 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === 'reviews' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
+              className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${activeTab === 'reviews' ? 'bg-white shadow-sm text-apple-text' : 'text-apple-gray hover:text-apple-text'}`}
             >
               Reseñas
             </button>
           </div>
         </div>
+
+        {activeTab === 'wallpapers' && (
+          <AdminWallpapers wallpapers={wallpapers} onNotify={showToast} />
+        )}
 
         {activeTab === 'inventory' && (
           <>
@@ -1336,7 +1350,31 @@ export default function Admin({
         )}
 
         {activeTab === 'config' && (
-          <div className="bg-white rounded-3xl p-8 max-w-2xl shadow-sm border border-gray-100">
+          <div className="space-y-6 max-w-2xl">
+            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-apple-bg text-apple-text flex items-center justify-center shrink-0">
+                  <Smartphone size={20} strokeWidth={1.8} />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-apple-text">
+                    Fondos de Pantalla para iPhone
+                  </h3>
+                  <p className="text-xs sm:text-sm text-apple-gray mt-0.5">
+                    Sube nuevos fondos y clasifícalos por Isla Dinámica, Notch clásico o Universal ({wallpapers.length} publicados).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('wallpapers')}
+                className="px-5 py-2.5 bg-apple-blue hover:bg-apple-blue-hover text-white rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
+              >
+                Subir fondos
+              </button>
+            </div>
+
+          <div className="bg-white rounded-3xl p-8 shadow-sm border border-gray-100">
             <h2 className="text-2xl font-semibold mb-6">Ajustes Generales</h2>
             <div className="space-y-6">
               <div>
@@ -1611,6 +1649,7 @@ export default function Admin({
                 )}
               </div>
             </div>
+          </div>
           </div>
         )}
 
