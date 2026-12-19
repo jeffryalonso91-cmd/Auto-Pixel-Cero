@@ -13,6 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import firebaseConfig from '../firebase-applet-config.json';
 
 import eclipseImg from './assets/images/wallpaper_dynamic_eclipse_1797557977925.jpg';
 import prismImg from './assets/images/wallpaper_dynamic_prism_1797557978478.jpg';
@@ -148,32 +149,85 @@ const CACHE_KEY = 'pixelcero_wallpapers_cache_v1';
 const HIDDEN_STARTERS_CACHE_KEY = 'pixelcero_wallpapers_hidden_starters_v1';
 const HD_CACHE_PREFIX = 'pixelcero_wp_hd_v1_';
 
-const MAX_PREVIEW_CHARS = 240 * 1024;
-const SINGLE_DOC_ORIGINAL_MAX_CHARS = 440 * 1024;
+const MAX_PREVIEW_CHARS = 220 * 1024;
+const SINGLE_DOC_ORIGINAL_MAX_CHARS = 850 * 1024; // Fits full ~620KB 1320x2868 HD directly in 1 doc (zero duplicate preview!)
 const CHUNK_CHAR_SIZE = 380 * 1024; // Small fast chunks safely under Firestore's 1MB cap so writes never stall
 const MAX_LOSSLESS_DIRECT_BYTES = 1100 * 1024; // Keep <= 1.1 MB files 100% byte-for-byte untouched
-const MAX_ULTRA_HD_DATAURL_CHARS = 1650 * 1024; // ~1.2 MB crisp native 2880p HD (8x lighter than raw 6MB PNGs)
+const MAX_ULTRA_HD_DATAURL_CHARS = 840 * 1024; // ~620 KB crisp native 2880p HD -> 1 single Firestore write (~50+ wallpapers/day free!)
 const MAX_CHUNKS = 12;
 const WRITE_TIMEOUT_MS = 22000;
 
 // In-memory cache of ready-to-save HD assets so mobile Web Share fires synchronously on tap
 const memoryAssetCache = new Map<string, PreparedDownloadAsset>();
 
-const withTimeout = <T,>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> => {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => {
-      reject(new Error(timeoutMessage));
-    }, ms);
-    promise
-      .then((val) => {
-        window.clearTimeout(timer);
-        resolve(val);
-      })
-      .catch((err) => {
-        window.clearTimeout(timer);
-        reject(err);
-      });
-  });
+const encodeFirestoreRestFields = (data: Record<string, unknown>) => {
+  const fields: Record<string, Record<string, unknown>> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === 'string') {
+      fields[key] = { stringValue: value };
+    } else if (typeof value === 'boolean') {
+      fields[key] = { booleanValue: value };
+    } else if (typeof value === 'number') {
+      fields[key] = Number.isInteger(value)
+        ? { integerValue: String(value) }
+        : { doubleValue: value };
+    }
+  }
+  return fields;
+};
+
+/**
+ * Writes a Firestore document via direct REST PATCH with AbortController timeout.
+ * Unlike the WebChannel SDK stream (which silently retries HTTP 429 RESOURCE_EXHAUSTED until timeout),
+ * REST returns quota/permission/network errors immediately in ~200ms with the exact server message.
+ */
+const writeFirestoreDocRest = async (
+  docPath: string,
+  data: Record<string, unknown>,
+  timeoutMessage: string
+): Promise<void> => {
+  const encodedPath = docPath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/${encodeURIComponent(
+    firebaseConfig.firestoreDatabaseId
+  )}/documents/${encodedPath}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), WRITE_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: encodeFirestoreRestFields(data) }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let errText = `HTTP ${response.status}`;
+      try {
+        const errJson = await response.json();
+        const status = errJson?.error?.status || `HTTP_${response.status}`;
+        const msg = errJson?.error?.message || response.statusText;
+        errText = `${status}: ${msg}`;
+      } catch {
+        // Keep HTTP status fallback
+      }
+      throw new Error(errText);
+    }
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error(timeoutMessage);
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
 };
 
 export interface UploadErrorDetails {
@@ -187,20 +241,27 @@ export const classifyWallpaperUploadError = (err: unknown): UploadErrorDetails =
   const lower = raw.toLowerCase();
 
   if (
+    lower.includes('resource_exhausted') ||
     lower.includes('resource-exhausted') ||
     lower.includes('quota exceeded') ||
     lower.includes('quota metric') ||
-    lower.includes('free daily write units')
+    lower.includes('free daily write units') ||
+    lower.includes('http 429') ||
+    lower.includes('http_429')
   ) {
     return {
       message:
-        'Se alcanzó el límite diario gratuito de escrituras en la base de datos (se reinicia a medianoche hora del Pacífico). Puedes revisar o ampliar el plan en Firebase.',
+        'Se alcanzó el límite diario gratuito de escrituras en Firebase (40k unidades/día; se reinicia a medianoche hora del Pacífico, ~2:00 a.m. Costa Rica). Puedes ampliar el plan o esperar el reinicio diario.',
       isQuotaExceeded: true,
       isFatalForBatch: true,
     };
   }
 
-  if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+  if (
+    lower.includes('permission_denied') ||
+    lower.includes('permission-denied') ||
+    lower.includes('insufficient permissions')
+  ) {
     return {
       message: 'La base de datos rechazó el guardado por permisos insuficientes.',
       isQuotaExceeded: false,
@@ -208,7 +269,7 @@ export const classifyWallpaperUploadError = (err: unknown): UploadErrorDetails =
     };
   }
 
-  if (lower.includes('tiempo de espera') || lower.includes('deadline-exceeded') || lower.includes('timeout')) {
+  if (lower.includes('tiempo de espera') || lower.includes('deadline') || lower.includes('timeout')) {
     return {
       message:
         'La conexión tardó demasiado al subir esta imagen. Intenta subir en grupos más pequeños o revisa tu internet.',
@@ -454,19 +515,15 @@ export const saveWallpaper = async (input: {
           idx * CHUNK_CHAR_SIZE,
           (idx + 1) * CHUNK_CHAR_SIZE
         );
-        const chunkRef = doc(db, 'wallpapers', safeId, 'hd_chunks', String(idx).padStart(3, '0'));
+        const chunkPath = `wallpapers/${safeId}/hd_chunks/${String(idx).padStart(3, '0')}`;
         try {
-          await withTimeout(
-            setDoc(chunkRef, { index: idx, data: slice }),
-            WRITE_TIMEOUT_MS,
+          await writeFirestoreDocRest(
+            chunkPath,
+            { index: idx, data: slice },
             'Se agotó el tiempo de espera al subir una parte de la imagen.'
           );
         } catch (error) {
-          handleFirestoreError(
-            error,
-            OperationType.WRITE,
-            `wallpapers/${safeId}/hd_chunks/${String(idx).padStart(3, '0')}`
-          );
+          handleFirestoreError(error, OperationType.WRITE, chunkPath);
         }
       }
       hdChunkCount = totalChunks;
@@ -514,9 +571,9 @@ export const saveWallpaper = async (input: {
   if (record.hdMimeType) payload.hdMimeType = record.hdMimeType;
 
   try {
-    await withTimeout(
-      setDoc(doc(db, 'wallpapers', record.id), payload),
-      WRITE_TIMEOUT_MS,
+    await writeFirestoreDocRest(
+      `wallpapers/${record.id}`,
+      payload,
       'Se agotó el tiempo de espera al publicar el fondo en la galería.'
     );
   } catch (error) {
