@@ -468,16 +468,16 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
           )}
 
           {/* Subtle Conversion Bridge back to Available iPhones */}
-          <div className="mt-16 bg-white rounded-3xl border border-black/5 p-7 sm:p-9 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="mt-16 pt-10 border-t border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div>
               <p className="text-xs font-medium text-apple-gray mb-1.5">
-                Pixel Cero Costa Rica <span aria-hidden="true">&middot;</span> Entrega inmediata y apartado 25%
+                Pixel Cero Costa Rica <span aria-hidden="true">&middot;</span> Entrega inmediata y apartado 35%
               </p>
               <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-apple-text">
                 ¿Estrenando fondo o buscando cambiar de iPhone?
               </h3>
               <p className="text-sm text-apple-gray mt-1 max-w-xl">
-                Revisa los iPhones seminuevos disponibles hoy con 2 meses de garantía local y envíos a todo Costa Rica.
+                Revisá los iPhones seminuevos disponibles hoy con 3 meses de garantía local y envíos a todo Costa Rica.
               </p>
             </div>
             <a
@@ -490,7 +490,7 @@ export default function Wallpapers({ wallpapers, onBack, onNavigate }: Wallpaper
                   onBack();
                 }
               }}
-              className="px-6 py-3.5 rounded-full bg-apple-text hover:bg-black text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0 text-center cursor-pointer"
+              className="px-6 py-3 rounded-full bg-apple-text hover:bg-black text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0 text-center cursor-pointer"
             >
               Ver iPhones disponibles
             </a>

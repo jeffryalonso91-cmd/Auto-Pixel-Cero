@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import React, { useContext } from 'react';
 import { ConfigContext } from '../App';
-import { ShieldCheck, Truck, CreditCard, ArrowRight, BookmarkCheck, Plane } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { CostaRicaFlag } from './CostaRicaAccent';
 import SocialLinks from './SocialIcons';
 
@@ -9,6 +9,13 @@ interface HeroProps {
   onNavigate?: (route: string) => void;
   availableCount?: number;
 }
+
+const TRUST_ITEMS = [
+  { label: '3 meses de garantía', detail: 'Respaldo local directo' },
+  { label: 'Envíos a todo CR', detail: 'Las 7 provincias' },
+  { label: 'SINPE y tarjetas', detail: 'Pago en colones' },
+  { label: 'Apartado 35%', detail: 'Hasta 45 días' },
+];
 
 export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
   const config = useContext(ConfigContext);
@@ -35,7 +42,7 @@ export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
   };
 
   return (
-    <section className="pt-24 sm:pt-28 md:pt-32 pb-14 md:pb-20 px-4 sm:px-6 max-w-7xl mx-auto">
+    <section className="pt-24 sm:pt-28 md:pt-32 pb-12 md:pb-16 px-4 sm:px-6 max-w-7xl mx-auto">
       {/* Main Hero Body: Immediate Above-the-Fold Focal Anchor */}
       <div className="w-full flex flex-col-reverse md:flex-row items-center gap-8 md:gap-12">
         {/* Image Column */}
@@ -45,7 +52,7 @@ export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
         >
-          <div className="relative w-full max-w-sm sm:max-w-md md:max-w-none aspect-[4/4] md:aspect-square rounded-3xl overflow-hidden bg-transparent">
+          <div className="relative w-full max-w-sm sm:max-w-md md:max-w-none aspect-[4/4] md:aspect-square rounded-2xl overflow-hidden bg-transparent">
             <img
               src={(config as any).heroImageUrl || 'https://images.unsplash.com/photo-1603898037225-83606be13426?auto=format&fit=crop&q=80&w=1200'}
               alt="iPhones seminuevos certificados en Pixel Cero Costa Rica"
@@ -79,7 +86,7 @@ export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
           </h1>
 
           <p className="text-base sm:text-lg md:text-xl text-apple-text/80 max-w-xl font-normal tracking-tight mb-7 leading-relaxed">
-            Equipos originales, probados a fondo y 100% desbloqueados. Llévalo hoy con entrega inmediata o apártalo con un <strong className="font-semibold text-apple-text">25% de adelanto</strong>.
+            Equipos originales, probados a fondo y 100% desbloqueados. Llévalo hoy con entrega inmediata o apártalo con un <strong className="font-semibold text-apple-text">35% de adelanto</strong>.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-7 w-full sm:w-auto">
@@ -97,11 +104,10 @@ export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
             <motion.a
               href="#servicios"
               onClick={handleServiceScroll}
-              className="bg-white text-apple-text hover:bg-gray-100 border border-black/10 px-6 py-3.5 sm:py-4 rounded-full font-medium text-sm sm:text-base transition-all inline-flex items-center justify-center gap-2 shadow-xs hover:border-black/20 whitespace-nowrap flex-1 sm:flex-initial"
+              className="bg-white text-apple-text hover:bg-gray-100 border border-black/10 px-6 py-3.5 sm:py-4 rounded-full font-medium text-sm sm:text-base transition-all inline-flex items-center justify-center gap-2 hover:border-black/20 whitespace-nowrap flex-1 sm:flex-initial"
               whileTap={{ scale: 0.97 }}
             >
-              <BookmarkCheck size={17} className="text-emerald-600 shrink-0" />
-              <span>Apartar 25%</span>
+              <span>Apartar 35%</span>
             </motion.a>
           </div>
 
@@ -112,67 +118,49 @@ export default function Hero({ onNavigate, availableCount = 0 }: HeroProps) {
         </motion.div>
       </div>
 
-      {/* Compact Immediate Trust Strip (Above Catalog for Instant Credibility) */}
+      {/* Unboxed Editorial Trust Band (hairlines + pure typography, zero icon cards) */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.15 }}
-        className="mt-10 sm:mt-14 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
-      >
-        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
-          <ShieldCheck size={20} className="text-apple-blue shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">2 meses de garantía</p>
-            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Respaldo local directo</p>
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
-          <Truck size={20} className="text-apple-blue shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">Envíos a todo CR</p>
-            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Las 7 provincias</p>
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
-          <CreditCard size={20} className="text-apple-blue shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">SINPE y tarjetas</p>
-            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Pagos seguros en colones</p>
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl px-4 py-3.5 border border-black/5 flex items-center gap-3">
-          <BookmarkCheck size={20} className="text-emerald-600 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-apple-text truncate">Aparta con 25%</p>
-            <p className="text-[11px] sm:text-xs text-apple-gray truncate">Hasta 45 días de plazo</p>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Secondary Compact Special Order Import Bar (Below Hero so it never competes above the fold) */}
-      <motion.div
-        className="w-full mt-4"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.2 }}
+        transition={{ duration: 0.45, delay: 0.14 }}
+        className="mt-10 sm:mt-14 border-y border-black/10 py-6 sm:py-7"
+      >
+        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5 lg:gap-y-0 lg:divide-x lg:divide-black/10">
+          {TRUST_ITEMS.map((item, idx) => (
+            <div
+              key={item.label}
+              className={`${idx > 0 ? 'lg:pl-7' : ''} flex flex-col`}
+            >
+              <dt className="text-sm sm:text-[15px] font-semibold tracking-tight text-apple-text leading-snug">
+                {item.label}
+              </dt>
+              <dd className="text-xs sm:text-[13px] text-apple-gray mt-0.5 leading-snug">
+                {item.detail}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </motion.div>
+
+      {/* Quiet Editorial Special Order Line (no card box, no icon square) */}
+      <motion.div
+        className="w-full"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.18 }}
       >
         <a
           href="/pedido-especial"
           onClick={handleNavigateSpecialOrder}
-          className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-white/90 hover:bg-white px-5 py-4 border border-black/5 hover:border-black/15 transition-all"
+          className="group py-5 border-b border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-6"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-apple-bg text-apple-text flex items-center justify-center shrink-0">
-              <Plane size={17} strokeWidth={1.8} />
-            </div>
-            <p className="text-xs sm:text-sm text-apple-gray leading-snug">
-              <strong className="font-semibold text-apple-text">¿Buscas un modelo o capacidad específica?</strong>{' '}
-              Importamos cualquier producto Apple desde USA a pedido especial con garantía certificada.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-apple-blue group-hover:text-apple-blue-hover whitespace-nowrap shrink-0">
+          <p className="text-[13px] sm:text-sm text-apple-gray leading-relaxed max-w-2xl">
+            <span className="font-semibold text-apple-text">¿Buscás un modelo o capacidad específica?</span>{' '}
+            Importamos cualquier producto Apple desde USA a pedido especial con garantía certificada.
+          </p>
+          <span className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-medium text-apple-text group-hover:text-apple-blue transition-colors whitespace-nowrap shrink-0 underline decoration-black/20 underline-offset-4 group-hover:decoration-apple-blue">
             <span>Cotizar pedido especial</span>
-            <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
+            <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
           </span>
         </a>
       </motion.div>

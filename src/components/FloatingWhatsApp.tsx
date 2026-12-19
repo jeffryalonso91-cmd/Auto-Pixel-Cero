@@ -88,7 +88,7 @@ export default function FloatingWhatsApp({ onNavigate }: FloatingWhatsAppProps) 
                 className="w-full text-left px-3.5 py-3 rounded-2xl hover:bg-apple-bg transition-colors flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Smartphone size={17} className="text-apple-blue shrink-0" />
+                  <Smartphone size={16} className="text-apple-text/70 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm font-medium text-apple-text truncate">
                       Ayuda para elegir iPhone
@@ -111,7 +111,7 @@ export default function FloatingWhatsApp({ onNavigate }: FloatingWhatsAppProps) 
                 className="w-full text-left px-3.5 py-3 rounded-2xl hover:bg-apple-bg transition-colors flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Truck size={17} className="text-apple-blue shrink-0" />
+                  <Truck size={16} className="text-apple-text/70 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm font-medium text-apple-text truncate">
                       Envíos a todo Costa Rica
@@ -128,16 +128,16 @@ export default function FloatingWhatsApp({ onNavigate }: FloatingWhatsAppProps) 
                 type="button"
                 onClick={() =>
                   openWhatsApp(
-                    `Hola ${config.storeName}, quiero información para apartar un iPhone disponible con el 25% de adelanto.`
+                    `Hola ${config.storeName}, quiero información para apartar un iPhone disponible con el 35% de adelanto.`
                   )
                 }
                 className="w-full text-left px-3.5 py-3 rounded-2xl hover:bg-apple-bg transition-colors flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <BookmarkCheck size={17} className="text-emerald-600 shrink-0" />
+                  <BookmarkCheck size={16} className="text-apple-text/70 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm font-medium text-apple-text truncate">
-                      Apartar con 25%
+                      Apartar con 35%
                     </p>
                     <p className="text-[11px] text-apple-gray truncate">
                       Hasta 45 días para cancelar saldo

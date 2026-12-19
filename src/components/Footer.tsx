@@ -44,7 +44,7 @@ export default function Footer({ onNavigate }: FooterProps) {
             </p>
             
             <div className="mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-apple-gray block mb-3">Síguenos en redes</span>
+              <span className="text-xs font-medium text-apple-gray block mb-3">Síguenos en redes</span>
               <SocialLinks config={config} size={20} />
             </div>
           </div>

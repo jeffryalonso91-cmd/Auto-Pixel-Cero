@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
-import { Star, MessageCircle, User, Calendar } from 'lucide-react';
+import { Star, MessageCircle } from 'lucide-react';
 
 export interface Review {
   id: string;
@@ -165,14 +165,14 @@ export default function Reviews() {
           </div>
           <button 
             onClick={() => setShowForm(!showForm)}
-            className="px-6 py-3 bg-apple-blue text-white rounded-full font-medium hover:bg-apple-blue-hover transition-colors shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-5 py-2.5 bg-apple-text text-white rounded-full text-sm font-medium hover:bg-black transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {showForm ? 'Cancelar' : 'Dejar una reseña'}
           </button>
         </div>
 
         {showForm && (
-          <div className="mb-12 bg-apple-bg p-8 rounded-3xl border border-gray-100 shadow-sm max-w-2xl mx-auto">
+          <div className="mb-12 bg-apple-bg p-6 sm:p-8 rounded-2xl border border-black/5 max-w-xl">
             <h3 className="text-xl font-semibold mb-6">Escribe tu reseña</h3>
             {submitted ? (
               <div className="bg-green-50 text-green-700 p-4 rounded-xl flex items-center gap-3">
@@ -229,27 +229,22 @@ export default function Reviews() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-10">
           {visibleReviews.length === 0 ? (
             <p className="text-apple-gray col-span-full">Aún no hay reseñas.</p>
           ) : (
             visibleReviews.map((review) => (
-              <div key={review.id} className="bg-apple-bg p-8 rounded-3xl border border-gray-100 flex flex-col h-full hover:shadow-md transition-shadow">
-                <div className="flex gap-1 mb-4">
+              <div key={review.id} className="border-t border-black/10 pt-6 flex flex-col h-full">
+                <div className="flex gap-0.5 mb-3.5">
                   {renderStars(review.rating)}
                 </div>
-                <p className="text-apple-text text-lg mb-6 flex-grow">"{review.content}"</p>
-                <div className="flex items-center justify-between mt-auto pt-4 border-t border-gray-200">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-500">
-                      <User size={16} />
-                    </div>
-                    <span className="font-medium text-apple-text">{review.author}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-sm text-apple-gray">
-                    <Calendar size={14} />
-                    <span>{formatDate(review.createdAt)}</span>
-                  </div>
+                <p className="text-apple-text text-base leading-relaxed mb-5 flex-grow">
+                  “{review.content}”
+                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-auto text-xs sm:text-sm">
+                  <span className="font-medium text-apple-text">{review.author}</span>
+                  <span className="text-apple-gray" aria-hidden="true">&middot;</span>
+                  <span className="text-apple-gray">{formatDate(review.createdAt)}</span>
                 </div>
               </div>
             ))

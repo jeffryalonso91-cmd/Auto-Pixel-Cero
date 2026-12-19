@@ -399,7 +399,7 @@ export default function App() {
       },
       'terminos-apartado': {
         title: `Sistema de Apartados de iPhones | ${brand} Costa Rica`,
-        description: `Apartá tu iPhone disponible para entrega inmediata en Costa Rica con un 25% de adelanto y hasta 45 días naturales de plazo en ${brand}.`,
+        description: `Apartá tu iPhone disponible para entrega inmediata en Costa Rica con un 35% de adelanto y hasta 45 días naturales de plazo en ${brand}.`,
         path: '/terminos-apartado',
         robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
       },

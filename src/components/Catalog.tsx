@@ -12,7 +12,6 @@ import {
   RotateCcw,
   ChevronDown,
   Heart,
-  BookmarkCheck,
   ArrowUpDown,
   Plane,
 } from 'lucide-react';
@@ -21,7 +20,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 const FAVORITES_STORAGE_KEY = 'pixelcero_favorite_products';
 
 const getLayawayAmount = (price: number): number => {
-  return Math.round(price * 0.25);
+  return Math.round(price * 0.35);
 };
 
 function WhatsAppIcon({ size = 16 }: { size?: number }) {
@@ -461,8 +460,8 @@ function Lightbox({
                   {formatPrice(product.price, currencySymbol)}
                 </span>{' '}
                 <span className="text-white/45" aria-hidden="true">&middot;</span>{' '}
-                <span className="text-emerald-400 font-medium">
-                  Apártalo con {formatPrice(deposit, currencySymbol)} (25%)
+                <span className="text-white/80 font-normal">
+                  Apártalo con {formatPrice(deposit, currencySymbol)} (35%)
                 </span>
               </p>
             ) : (
@@ -487,15 +486,14 @@ function Lightbox({
                 <button
                   type="button"
                   onClick={() => onLayaway(product)}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-white/10 hover:bg-emerald-600 text-white border border-white/15 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <BookmarkCheck size={15} />
-                  <span>Apartar 25%</span>
+                  <span>Apartar 35%</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onBuy(product)}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-apple-blue hover:bg-apple-blue-hover text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-gray-100 text-apple-text text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <WhatsAppIcon size={16} />
                   <span>Comprar ahora</span>
@@ -646,8 +644,8 @@ function ProductCard({
           }`}
         >
           {isSold ? (
-            <div className="absolute inset-0 bg-white/20 backdrop-blur-[2px] flex items-center justify-center z-20">
-              <div className="bg-red-600/95 backdrop-blur-md text-white font-bold tracking-[0.2em] uppercase py-3 px-8 transform -rotate-[15deg] text-xl sm:text-2xl shadow-xl rounded-xl border border-white/20">
+            <div className="absolute inset-0 bg-white/35 backdrop-blur-[1px] flex items-center justify-center z-20">
+              <div className="bg-apple-text/90 text-white font-medium tracking-wider uppercase py-1.5 px-4 text-xs rounded-full">
                 Vendido
               </div>
             </div>
@@ -715,16 +713,16 @@ function ProductCard({
           )}
         </AnimatePresence>
 
-        {/* Price + 25% Layaway + High-Intent Actions */}
+        {/* Price + 35% Layaway + High-Intent Actions */}
         <div className="mt-auto pt-4 border-t border-black/5">
           {isSold ? (
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-red-600">
+                <p className="text-xs font-medium text-apple-text">
                   Vendido
                 </p>
                 <p className="text-xs text-apple-gray mt-0.5">
-                  ¿Buscas uno igual? Te conseguimos uno.
+                  ¿Buscás uno igual? Te conseguimos uno.
                 </p>
               </div>
               <button
@@ -733,7 +731,7 @@ function ProductCard({
                   e.stopPropagation();
                   onBuy(product);
                 }}
-                className="bg-apple-bg text-apple-text hover:bg-green-600 hover:text-white px-4 py-2.5 rounded-full text-xs sm:text-sm font-medium transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="bg-apple-bg text-apple-text hover:bg-black hover:text-white px-4 py-2.5 rounded-full text-xs sm:text-sm font-medium transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <WhatsAppIcon size={15} />
                 <span>Pedir similar</span>
@@ -747,13 +745,13 @@ function ProductCard({
                     {formatPrice(product.price, config.currencySymbol)}
                   </div>
                   {product.price > 0 && (
-                    <p className="text-xs sm:text-[13px] font-medium text-emerald-700 mt-0.5 tabular-nums">
-                      Apártalo hoy con {formatPrice(layawayDeposit, config.currencySymbol)} (25%)
+                    <p className="text-xs sm:text-[13px] text-apple-gray mt-0.5 tabular-nums">
+                      Apartalo con {formatPrice(layawayDeposit, config.currencySymbol)} (35%)
                     </p>
                   )}
                 </div>
                 <span className="text-[11px] font-medium text-apple-gray whitespace-nowrap">
-                  2 meses garantía
+                  3 meses garantía
                 </span>
               </div>
 
@@ -764,7 +762,7 @@ function ProductCard({
                     e.stopPropagation();
                     onBuy(product);
                   }}
-                  className="bg-apple-text hover:bg-black text-white px-4 py-3 rounded-full text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="bg-apple-text hover:bg-black text-white px-4 py-3 rounded-full text-xs sm:text-sm font-medium transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <WhatsAppIcon size={15} />
                   <span>Comprar</span>
@@ -775,10 +773,9 @@ function ProductCard({
                     e.stopPropagation();
                     onLayaway(product);
                   }}
-                  className="bg-apple-bg hover:bg-emerald-600 text-apple-text hover:text-white px-4 py-3 rounded-full text-xs sm:text-sm font-medium transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="bg-white hover:bg-apple-bg border border-black/10 text-apple-text px-4 py-3 rounded-full text-xs sm:text-sm font-medium transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <BookmarkCheck size={15} />
-                  <span>Apartar 25%</span>
+                  <span>Apartar 35%</span>
                 </button>
               </div>
             </div>
@@ -879,7 +876,7 @@ export default function Catalog({
     const formattedPrice = formatPrice(product.price, config.currencySymbol);
     const depositFormatted = formatPrice(getLayawayAmount(product.price), config.currencySymbol);
     const message = encodeURIComponent(
-      `Hola ${config.storeName}, quiero apartar el ${product.model} (${product.storage}, ${formattedPrice}) con el 25% de adelanto (${depositFormatted}). ¿Me compartes los datos para realizar el SINPE o pago?`
+      `Hola ${config.storeName}, quiero apartar el ${product.model} (${product.storage}, ${formattedPrice}) con el 35% de adelanto (${depositFormatted}). ¿Me compartes los datos para realizar el SINPE o pago?`
     );
     window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank');
   };
@@ -955,7 +952,7 @@ export default function Catalog({
           viewport={{ once: true, margin: '-80px' }}
           transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
         >
-          Cada equipo incluye 2 meses de garantía local, envío a todo Costa Rica y opción de apartado con 25%.
+          Cada equipo incluye 3 meses de garantía local, envío a todo Costa Rica y opción de apartado con 35%.
         </motion.p>
       </div>
 

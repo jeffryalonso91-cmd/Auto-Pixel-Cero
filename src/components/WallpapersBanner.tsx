@@ -30,15 +30,15 @@ export default function WallpapersBanner({ wallpapers, onNavigate }: WallpapersB
   if (wallpapers.length === 0) return null;
 
   return (
-    <section className="py-12 sm:py-16 px-6 max-w-7xl mx-auto" aria-labelledby="wallpapers-banner-heading">
+    <section className="py-10 sm:py-14 px-6 max-w-7xl mx-auto" aria-labelledby="wallpapers-banner-heading">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-60px' }}
-        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        className="max-w-5xl mx-auto bg-white rounded-[32px] border border-black/5 shadow-sm overflow-hidden"
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="border-y border-black/10 py-12 sm:py-16"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 p-8 sm:p-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8">
           {/* Editorial Copy & Primary CTA */}
           <div className="lg:col-span-6 text-left">
             <p className="text-xs font-medium text-apple-gray mb-3">
@@ -51,17 +51,17 @@ export default function WallpapersBanner({ wallpapers, onNavigate }: WallpapersB
               Fondos de pantalla pensados para tu iPhone
             </h2>
             <p className="mt-4 text-sm sm:text-base text-apple-gray leading-relaxed max-w-lg">
-              Personaliza tu pantalla de bloqueo con diseños curados según el recorte de tu equipo. Pruébalos en vivo con reloj y descárgalos en un toque.
+              Personalizá tu pantalla de bloqueo con diseños seleccionados según tu modelo. Probalos en vivo con reloj y guardalos en máxima calidad.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <a
                 href="/fondos"
                 onClick={handleOpenWallpapers}
-                className="inline-flex items-center gap-2 px-6 py-3.5 bg-apple-blue hover:bg-apple-blue-hover text-white rounded-full text-sm font-medium transition-colors shadow-xs whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-apple-text hover:bg-black text-white rounded-full text-sm font-medium transition-colors whitespace-nowrap"
               >
                 <span>Explorar fondos</span>
-                <ArrowRight size={16} />
+                <ArrowRight size={15} />
               </a>
               <span className="text-xs sm:text-sm text-apple-gray tabular-nums">
                 {wallpapers.length} {wallpapers.length === 1 ? 'fondo disponible' : 'fondos disponibles'}
