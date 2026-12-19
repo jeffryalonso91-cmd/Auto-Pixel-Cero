@@ -13,8 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import IPhoneMockup from './IPhoneMockup';
+import { FIRESTORE_UPGRADE_URL } from '../firebase';
 import {
   CATEGORY_MAP,
+  classifyWallpaperUploadError,
   deleteWallpaper,
   formatBytes,
   generateDefaultWallpaperTitle,
@@ -69,10 +71,12 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
 
   const [previewWithClock, setPreviewWithClock] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [quotaErrorHit, setQuotaErrorHit] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Wallpaper | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cancelUploadRef = useRef(false);
 
   const editingWallpaper = useMemo(
     () => (editingId ? wallpapers.find((w) => w.id === editingId) || null : null),
@@ -115,12 +119,14 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
   const isSaving = uploadProgress !== null;
 
   const resetForm = () => {
+    cancelUploadRef.current = false;
     setEditingId(null);
     setEditImageUrl('');
     setEditPreparedUpload(null);
     setQueuedItems([]);
     setSelectedQueueId(null);
     setFormError(null);
+    setQuotaErrorHit(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -252,6 +258,8 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setQuotaErrorHit(false);
+    cancelUploadRef.current = false;
 
     // 1. Editing existing wallpaper
     if (editingId) {
@@ -286,9 +294,9 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
         onNotify?.('Fondo actualizado correctamente', 'success');
         resetForm();
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'No se pudo actualizar el fondo. Intenta de nuevo.';
-        setFormError(msg);
+        const details = classifyWallpaperUploadError(err);
+        setFormError(details.message);
+        setQuotaErrorHit(details.isQuotaExceeded);
         onNotify?.('Error al actualizar el fondo', 'error');
       } finally {
         setUploadProgress(null);
@@ -315,8 +323,17 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
     const baseTimestamp = Date.now();
     const remainingFailed: QueuedWallpaperItem[] = [];
     let successCount = 0;
+    let lastErrorMessage = '';
+    let hitQuota = false;
+    let wasCancelled = false;
 
     for (let i = 0; i < queuedItems.length; i++) {
+      if (cancelUploadRef.current) {
+        wasCancelled = true;
+        remainingFailed.push(...queuedItems.slice(i));
+        break;
+      }
+
       const item = queuedItems[i];
       categorySeq[item.category] += 1;
       const autoTitle = generateDefaultWallpaperTitle(item.category, categorySeq[item.category]);
@@ -336,8 +353,17 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
           createdAt: baseTimestamp + i,
         });
         successCount += 1;
-      } catch {
+      } catch (err) {
+        const details = classifyWallpaperUploadError(err);
+        lastErrorMessage = details.message;
         remainingFailed.push(item);
+
+        if (details.isFatalForBatch) {
+          hitQuota = details.isQuotaExceeded;
+          remainingFailed.push(...queuedItems.slice(i + 1));
+          setUploadProgress({ done: i + 1, total });
+          break;
+        }
       }
       setUploadProgress({ done: i + 1, total });
     }
@@ -347,25 +373,38 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
     if (remainingFailed.length === 0) {
       onNotify?.(
         successCount === 1
-          ? '1 fondo publicado en calidad original'
-          : `${successCount} fondos publicados en calidad original`,
+          ? '1 fondo publicado en máxima calidad'
+          : `${successCount} fondos publicados en máxima calidad`,
         'success'
       );
       resetForm();
     } else {
       setQueuedItems(remainingFailed);
       setSelectedQueueId(remainingFailed[0]?.tempId || null);
-      const errorMsg =
-        successCount > 0
-          ? `Se publicaron ${successCount} fondo(s), pero ${remainingFailed.length} no se pudieron subir (revisa peso o conexión e intenta de nuevo).`
-          : 'No se pudieron subir los fondos seleccionados. Verifica tu conexión o el tamaño de archivo (máx. 10 MB c/u).';
-      setFormError(errorMsg);
-      onNotify?.(
-        successCount > 0
-          ? `${successCount} publicados · ${remainingFailed.length} con error`
-          : 'Error al subir los fondos',
-        'error'
-      );
+      setQuotaErrorHit(hitQuota);
+
+      if (wasCancelled) {
+        setFormError(
+          successCount > 0
+            ? `Subida detenida. Se publicaron ${successCount} fondo(s) y quedaron ${remainingFailed.length} en cola.`
+            : `Subida cancelada. Quedan ${remainingFailed.length} fondo(s) en cola.`
+        );
+        onNotify?.('Subida detenida', 'success');
+      } else {
+        const prefix =
+          successCount > 0
+            ? `Se publicaron ${successCount} fondo(s), quedaron ${remainingFailed.length} pendientes. `
+            : '';
+        setFormError(`${prefix}${lastErrorMessage || 'No se pudieron subir los fondos seleccionados.'}`);
+        onNotify?.(
+          hitQuota
+            ? 'Límite diario de Firebase alcanzado'
+            : successCount > 0
+              ? `${successCount} publicados · ${remainingFailed.length} pendientes`
+              : 'Error al subir los fondos',
+          'error'
+        );
+      }
     }
   };
 
@@ -420,10 +459,10 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
     }
   };
 
-  // Active mockup preview source & category
+  // Active mockup preview source & category (uses crisp Retina preview to keep browser memory fast)
   const livePreviewImage = editingId
-    ? editPreparedUpload?.originalDataUrl || editImageUrl
-    : activeQueueItem?.prepared.originalDataUrl || '';
+    ? editImageUrl
+    : activeQueueItem?.prepared.previewDataUrl || '';
 
   const livePreviewCategory: WallpaperCategory = editingId
     ? category
@@ -705,14 +744,27 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
 
             {/* Live Bulk Upload Progress Bar */}
             {uploadProgress && (
-              <div className="rounded-2xl bg-apple-bg/80 border border-black/5 p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-medium text-apple-text tabular-nums">
+              <div className="rounded-2xl bg-apple-bg/80 border border-black/5 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-apple-text tabular-nums">
                   <span>
-                    Subiendo en calidad original ({uploadProgress.done} de {uploadProgress.total})...
+                    Subiendo en máxima calidad ({uploadProgress.done} de {uploadProgress.total})...
                   </span>
-                  <span>
-                    {Math.round((uploadProgress.done / Math.max(1, uploadProgress.total)) * 100)}%
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span>
+                      {Math.round((uploadProgress.done / Math.max(1, uploadProgress.total)) * 100)}%
+                    </span>
+                    {uploadProgress.total > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          cancelUploadRef.current = true;
+                        }}
+                        className="text-red-600 hover:text-red-700 font-medium cursor-pointer whitespace-nowrap"
+                      >
+                        Detener
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="h-1.5 w-full bg-gray-200 rounded-full overflow-hidden">
                   <div
@@ -728,9 +780,20 @@ export default function AdminWallpapers({ wallpapers, onNotify }: AdminWallpaper
             )}
 
             {formError && (
-              <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-2xl px-4 py-3">
-                {formError}
-              </p>
+              <div className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-2xl px-4 py-3 space-y-2">
+                <p>{formError}</p>
+                {quotaErrorHit && (
+                  <a
+                    href={FIRESTORE_UPGRADE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 underline hover:text-red-900"
+                  >
+                    <span>Abrir consola de Firebase Firestore</span>
+                    <ExternalLink size={13} />
+                  </a>
+                )}
+              </div>
             )}
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

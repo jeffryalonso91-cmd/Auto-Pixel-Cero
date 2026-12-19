@@ -148,14 +148,81 @@ const CACHE_KEY = 'pixelcero_wallpapers_cache_v1';
 const HIDDEN_STARTERS_CACHE_KEY = 'pixelcero_wallpapers_hidden_starters_v1';
 const HD_CACHE_PREFIX = 'pixelcero_wp_hd_v1_';
 
-const MAX_PREVIEW_CHARS = 380 * 1024;
-const SINGLE_DOC_ORIGINAL_MAX_CHARS = 480 * 1024;
-const CHUNK_CHAR_SIZE = 600 * 1024; // Safely under Firestore's 1MB per-document cap
-const MAX_LOSSLESS_FILE_BYTES = 10 * 1024 * 1024; // Up to 10MB stored 100% lossless original!
-const MAX_CHUNKS = 24;
+const MAX_PREVIEW_CHARS = 240 * 1024;
+const SINGLE_DOC_ORIGINAL_MAX_CHARS = 440 * 1024;
+const CHUNK_CHAR_SIZE = 380 * 1024; // Small fast chunks safely under Firestore's 1MB cap so writes never stall
+const MAX_LOSSLESS_DIRECT_BYTES = 1100 * 1024; // Keep <= 1.1 MB files 100% byte-for-byte untouched
+const MAX_ULTRA_HD_DATAURL_CHARS = 1650 * 1024; // ~1.2 MB crisp native 2880p HD (8x lighter than raw 6MB PNGs)
+const MAX_CHUNKS = 12;
+const WRITE_TIMEOUT_MS = 22000;
 
 // In-memory cache of ready-to-save HD assets so mobile Web Share fires synchronously on tap
 const memoryAssetCache = new Map<string, PreparedDownloadAsset>();
+
+const withTimeout = <T,>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> => {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, ms);
+    promise
+      .then((val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      })
+      .catch((err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      });
+  });
+};
+
+export interface UploadErrorDetails {
+  message: string;
+  isQuotaExceeded: boolean;
+  isFatalForBatch: boolean;
+}
+
+export const classifyWallpaperUploadError = (err: unknown): UploadErrorDetails => {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes('resource-exhausted') ||
+    lower.includes('quota exceeded') ||
+    lower.includes('quota metric') ||
+    lower.includes('free daily write units')
+  ) {
+    return {
+      message:
+        'Se alcanzó el límite diario gratuito de escrituras en la base de datos (se reinicia a medianoche hora del Pacífico). Puedes revisar o ampliar el plan en Firebase.',
+      isQuotaExceeded: true,
+      isFatalForBatch: true,
+    };
+  }
+
+  if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+    return {
+      message: 'La base de datos rechazó el guardado por permisos insuficientes.',
+      isQuotaExceeded: false,
+      isFatalForBatch: true,
+    };
+  }
+
+  if (lower.includes('tiempo de espera') || lower.includes('deadline-exceeded') || lower.includes('timeout')) {
+    return {
+      message:
+        'La conexión tardó demasiado al subir esta imagen. Intenta subir en grupos más pequeños o revisa tu internet.',
+      isQuotaExceeded: false,
+      isFatalForBatch: false,
+    };
+  }
+
+  return {
+    message: raw && !raw.startsWith('{') ? raw : 'Error de red al guardar el fondo. Intenta de nuevo.',
+    isQuotaExceeded: false,
+    isFatalForBatch: false,
+  };
+};
 
 export const isValidCategory = (value: unknown): value is WallpaperCategory => {
   return value === 'dynamic-island' || value === 'notch' || value === 'universal';
@@ -358,38 +425,49 @@ export const saveWallpaper = async (input: {
     throw new Error('Debes subir una imagen válida para el fondo.');
   }
 
+  const isUpdatingExisting = Boolean(input.id);
   let previewUrlToStore = input.imageUrl;
   let hdChunkCount = input.existingHdChunkCount || 0;
 
-  // If a fresh originalDataUrl was provided, persist it in maximum quality!
+  // If a fresh originalDataUrl was provided, persist it in maximum quality without stalling!
   if (input.originalDataUrl && input.originalDataUrl.startsWith('data:image/')) {
     if (input.originalDataUrl.length <= SINGLE_DOC_ORIGINAL_MAX_CHARS) {
-      // Fits directly in the main document at 100% original lossless quality!
+      // Fits directly in the main document at 100% original quality (1 fast Firestore write!)
       previewUrlToStore = input.originalDataUrl;
       hdChunkCount = 0;
-      await clearHdChunks(safeId);
+      if (isUpdatingExisting && (input.existingHdChunkCount || 0) > 0) {
+        await clearHdChunks(safeId);
+      }
     } else {
-      // Split 100% original full-resolution image cleanly across hd_chunks subcollection
+      // Split full-resolution image cleanly into small ~380KB chunks written sequentially with timeout
       const totalChunks = Math.ceil(input.originalDataUrl.length / CHUNK_CHAR_SIZE);
       if (totalChunks > MAX_CHUNKS) {
-        throw new Error('La imagen supera el límite máximo soportado (~10 MB).');
+        throw new Error('La imagen supera el límite máximo soportado para subida en la nube.');
       }
 
-      await clearHdChunks(safeId);
+      if (isUpdatingExisting && (input.existingHdChunkCount || 0) > 0) {
+        await clearHdChunks(safeId);
+      }
 
-      // Write chunks in batches of 4 for fast parallel cloud persistence
-      for (let i = 0; i < totalChunks; i += 4) {
-        const batch = writeBatch(db);
-        const end = Math.min(i + 4, totalChunks);
-        for (let idx = i; idx < end; idx++) {
-          const slice = input.originalDataUrl.slice(
-            idx * CHUNK_CHAR_SIZE,
-            (idx + 1) * CHUNK_CHAR_SIZE
+      for (let idx = 0; idx < totalChunks; idx++) {
+        const slice = input.originalDataUrl.slice(
+          idx * CHUNK_CHAR_SIZE,
+          (idx + 1) * CHUNK_CHAR_SIZE
+        );
+        const chunkRef = doc(db, 'wallpapers', safeId, 'hd_chunks', String(idx).padStart(3, '0'));
+        try {
+          await withTimeout(
+            setDoc(chunkRef, { index: idx, data: slice }),
+            WRITE_TIMEOUT_MS,
+            'Se agotó el tiempo de espera al subir una parte de la imagen.'
           );
-          const chunkRef = doc(db, 'wallpapers', safeId, 'hd_chunks', String(idx).padStart(3, '0'));
-          batch.set(chunkRef, { index: idx, data: slice });
+        } catch (error) {
+          handleFirestoreError(
+            error,
+            OperationType.WRITE,
+            `wallpapers/${safeId}/hd_chunks/${String(idx).padStart(3, '0')}`
+          );
         }
-        await batch.commit();
       }
       hdChunkCount = totalChunks;
 
@@ -436,7 +514,11 @@ export const saveWallpaper = async (input: {
   if (record.hdMimeType) payload.hdMimeType = record.hdMimeType;
 
   try {
-    await setDoc(doc(db, 'wallpapers', record.id), payload);
+    await withTimeout(
+      setDoc(doc(db, 'wallpapers', record.id), payload),
+      WRITE_TIMEOUT_MS,
+      'Se agotó el tiempo de espera al publicar el fondo en la galería.'
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `wallpapers/${record.id}`);
   }
@@ -513,8 +595,8 @@ export const prepareWallpaperUpload = (file: File): Promise<PreparedWallpaperUpl
         const naturalW = img.naturalWidth || img.width;
         const naturalH = img.naturalHeight || img.height;
 
-        // 1. Build a fast, super-crisp Retina preview for the gallery grid (~1100px, <= 380KB)
-        const previewMaxEdge = 1100;
+        // 1. Build a fast, super-crisp Retina preview for the gallery grid (~960px, <= 240KB)
+        const previewMaxEdge = 960;
         let prevW = naturalW;
         let prevH = naturalH;
         if (naturalW > previewMaxEdge || naturalH > previewMaxEdge) {
@@ -540,9 +622,9 @@ export const prepareWallpaperUpload = (file: File): Promise<PreparedWallpaperUpl
           prevCtx.fillRect(0, 0, prevW, prevH);
           prevCtx.drawImage(img, 0, 0, prevW, prevH);
 
-          let q = 0.88;
+          let q = 0.84;
           previewDataUrl = prevCanvas.toDataURL('image/jpeg', q);
-          while (previewDataUrl.length > MAX_PREVIEW_CHARS && q > 0.62) {
+          while (previewDataUrl.length > MAX_PREVIEW_CHARS && q > 0.58) {
             q = Math.round((q - 0.06) * 100) / 100;
             previewDataUrl = prevCanvas.toDataURL('image/jpeg', q);
           }
@@ -550,13 +632,13 @@ export const prepareWallpaperUpload = (file: File): Promise<PreparedWallpaperUpl
           prevCanvas.height = 0;
         }
 
-        // 2. Keep the EXACT 100% original file untouched if it's a standard web image <= 10MB
+        // 2. Keep the EXACT 100% original file untouched if it's a standard web image <= 1.1 MB
         const isWebFriendlyMime =
           file.type === 'image/jpeg' ||
           file.type === 'image/png' ||
           file.type === 'image/webp';
 
-        if (isWebFriendlyMime && file.size <= MAX_LOSSLESS_FILE_BYTES) {
+        if (isWebFriendlyMime && file.size <= MAX_LOSSLESS_DIRECT_BYTES) {
           resolve({
             previewDataUrl,
             originalDataUrl: rawDataUrl,
@@ -569,8 +651,10 @@ export const prepareWallpaperUpload = (file: File): Promise<PreparedWallpaperUpl
           return;
         }
 
-        // 3. For oversized (>10MB) or exotic formats, export at Ultra-HD 4K quality (0.96 JPEG)
-        const ultraMaxEdge = 3400;
+        // 3. For heavy multi-MB files (e.g. 5MB+ uncompressed PNGs), encode at full native iPhone Pro Max
+        // Super Retina XDR resolution (up to 2880px) at visually lossless JPEG quality (0.94 -> 0.86)
+        // so bulk uploads stay fast, reliable, and ~8x lighter on Firestore write quota!
+        const ultraMaxEdge = 2880;
         let hdW = naturalW;
         let hdH = naturalH;
         if (naturalW > ultraMaxEdge || naturalH > ultraMaxEdge) {
@@ -606,7 +690,12 @@ export const prepareWallpaperUpload = (file: File): Promise<PreparedWallpaperUpl
         hdCtx.fillRect(0, 0, hdW, hdH);
         hdCtx.drawImage(img, 0, 0, hdW, hdH);
 
-        const ultraDataUrl = hdCanvas.toDataURL('image/jpeg', 0.96);
+        let hdQuality = 0.94;
+        let ultraDataUrl = hdCanvas.toDataURL('image/jpeg', hdQuality);
+        while (ultraDataUrl.length > MAX_ULTRA_HD_DATAURL_CHARS && hdQuality > 0.84) {
+          hdQuality = Math.round((hdQuality - 0.03) * 100) / 100;
+          ultraDataUrl = hdCanvas.toDataURL('image/jpeg', hdQuality);
+        }
         hdCanvas.width = 0;
         hdCanvas.height = 0;
 
